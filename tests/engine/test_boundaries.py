@@ -7,7 +7,7 @@ from pathlib import Path
 class DependencyBoundaryTests(unittest.TestCase):
     def test_contracts_and_engine_have_no_external_or_application_imports(self):
         root = Path(__file__).parents[2] / "kontur"
-        for package in ("contracts", "engine"):
+        for package in ("contracts", "engine", "agents"):
             for path in (root / package).glob("*.py"):
                 tree = ast.parse(path.read_text(encoding="utf-8"))
                 for item in ast.walk(tree):
@@ -20,6 +20,7 @@ class DependencyBoundaryTests(unittest.TestCase):
                         with self.subTest(path=path.name, module=module):
                             self.assertTrue(
                                 module.split(".")[0] in sys.stdlib_module_names
-                                or module.startswith("kontur.contracts"),
+                                or module.startswith("kontur.contracts")
+                                or (package == "agents" and module == "httpx"),
                                 f"Unexpected dependency in {package}: {module}",
                             )

@@ -33,7 +33,7 @@ def validate_docs():
         for link in re.findall(r"\]\(([^)]+)\)", text):
             if link.startswith("https://"):
                 continue
-            check((doc.parent / link).is_file(), (doc.name, link))
+            check((doc.parent / link.split("#", 1)[0]).is_file(), (doc.name, link))
             count += 1
     tree = ast.parse(read("contracts/ports.py"))
     classes = {c.name for c in tree.body if isinstance(c, ast.ClassDef)}
@@ -58,7 +58,7 @@ def validate_api():
     for name in re.findall(r'"\$ref": "#/components/schemas/([^"]+)"', json.dumps(api)):
         check(name in schemas, name)
     ops = [op["operationId"] for path in api["paths"].values() for op in path.values()]
-    check(len(set(ops)) == len(ops) == 8, ops)
+    check(len(set(ops)) == len(ops) == 16, ops)
     flow = load("examples/flow.json")
     types = {"config": "Config", "create": "Goal", "draft": "PlanView", "edit": "Edit",
              "saved": "PlanView", "approve": "Revision", "approved": "PlanView",
@@ -182,6 +182,9 @@ def validate_api():
 def validate_fixtures():
     model = load("contracts/model.schema.json")
     Draft202012Validator.check_schema(model)
+    research = load("contracts/research-model.schema.json")
+    Draft202012Validator.check_schema(research)
+    check(research["$defs"]["ToolCall"] == model["$defs"]["ToolCall"], "v2 shared calls")
     cases = [json.loads(row) for row in read("examples/model-cases.jsonl").splitlines()]
     check([case["id"] for case in cases] == [f"E{i:02}" for i in range(1, 13)], "case IDs")
     for case in cases:

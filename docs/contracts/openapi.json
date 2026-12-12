@@ -41,9 +41,105 @@
             }
           }
         }
+      },
+      "patch": {
+        "summary": "Set the shared agent limit without interrupting active workers",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Parallelism"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успех",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Config"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "configure_parallelism"
       }
     },
     "/api/plans": {
+      "get": {
+        "operationId": "listPlans",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Страница сохранённых планов",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "next_before"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PlanView"
+                      }
+                    },
+                    "next_before": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "План или курсор не найден"
+          },
+          "422": {
+            "description": "Некорректные параметры"
+          }
+        }
+      },
       "post": {
         "operationId": "createPlan",
         "parameters": [],
@@ -550,6 +646,165 @@
         }
       }
     },
+    "/api/plans/{plan_id}/revisions": {
+      "get": {
+        "operationId": "listRevisions",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Страница сохранённых планов",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "next_before"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/PlanView"
+                      }
+                    },
+                    "next_before": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "План или курсор не найден"
+          },
+          "422": {
+            "description": "Некорректные параметры"
+          }
+        }
+      }
+    },
+    "/api/plans/{plan_id}/revisions/{version}": {
+      "get": {
+        "operationId": "readRevision",
+        "parameters": [
+          {
+            "name": "plan_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Сохранённая версия",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Версия не найдена"
+          },
+          "422": {
+            "description": "Некорректные параметры"
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/stream": {
+      "get": {
+        "operationId": "streamRun",
+        "summary": "Уведомления для обновления снимка запуска",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,19}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "События SSE run. Клиент читает снимок и дочитывает события отдельно.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Запуск не найден"
+          },
+          "422": {
+            "description": "Некорректный идентификатор или курсор"
+          }
+        }
+      }
+    },
     "/api/plans/{plan_id}/documents": {
       "post": {
         "operationId": "uploadDocument",
@@ -658,6 +913,273 @@
           }
         }
       }
+    },
+    "/api/runs/{run_id}/pause": {
+      "post": {
+        "operationId": "run_pause",
+        "parameters": [
+          {
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Успех",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Pause after admitted stages finish"
+      }
+    },
+    "/api/runs/{run_id}/resume": {
+      "post": {
+        "operationId": "run_resume",
+        "parameters": [
+          {
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Успех",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Continue remaining stages"
+      }
+    },
+    "/api/runs/{run_id}/restart": {
+      "post": {
+        "operationId": "run_restart",
+        "parameters": [
+          {
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Успех",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Ошибка",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Create a fresh run of the approved graph"
+      }
     }
   },
   "components": {
@@ -713,7 +1235,38 @@
           "goal": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4000
+            "maxLength": 128000
+          },
+          "characteristics": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 16000
+          },
+          "system_prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 16000
+          },
+          "max_report_chars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 150000
+          },
+          "target_report_chars": {
+            "oneOf": [
+              {
+                "const": "auto"
+              },
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 150000
+              }
+            ]
           }
         },
         "required": [
@@ -768,8 +1321,26 @@
           },
           "max_parallel": {
             "type": "integer",
-            "minimum": 2,
+            "minimum": 1,
             "maximum": 8
+          },
+          "run_features": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "stream",
+                "history",
+                "stop",
+                "retry",
+                "questions",
+                "pause",
+                "resume",
+                "restart",
+                "parallelism"
+              ]
+            }
           },
           "tools": {
             "type": "array",
@@ -783,6 +1354,16 @@
             },
             "uniqueItems": true,
             "maxItems": 3
+          },
+          "max_prompt_chars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128000
+          },
+          "max_report_chars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 150000
           }
         },
         "required": [
@@ -806,7 +1387,7 @@
           "goal": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4000
+            "maxLength": 128000
           },
           "status": {
             "type": "string",
@@ -847,6 +1428,55 @@
                 "type": "null"
               }
             ]
+          },
+          "research": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string",
+                "maxLength": 128000
+              },
+              "characteristics": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 16000
+              },
+              "system_prompt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 16000
+              },
+              "max_report_chars": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 150000
+              },
+              "target_report_chars": {
+                "oneOf": [
+                  {
+                    "const": "auto"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 150000
+                  }
+                ]
+              },
+              "excluded_sources": {
+                "type": "array",
+                "maxItems": 64,
+                "items": {
+                  "type": "string",
+                  "maxLength": 2048
+                }
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
@@ -932,7 +1562,7 @@
           "output": {
             "type": "string",
             "minLength": 0,
-            "maxLength": 6000
+            "maxLength": 150000
           },
           "error_code": {
             "anyOf": [
@@ -1011,8 +1641,11 @@
             "enum": [
               "QUEUED",
               "RUNNING",
+              "PAUSING",
+              "PAUSED",
               "SUCCEEDED",
-              "FAILED"
+              "FAILED",
+              "CANCELLED"
             ]
           },
           "steps": {
@@ -1032,7 +1665,7 @@
               {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 6000
+                "maxLength": 150000
               },
               {
                 "type": "null"
@@ -1441,6 +2074,20 @@
           "document_id",
           "sha256",
           "size_bytes"
+        ],
+        "additionalProperties": false
+      },
+      "Parallelism": {
+        "type": "object",
+        "properties": {
+          "max_parallel": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8
+          }
+        },
+        "required": [
+          "max_parallel"
         ],
         "additionalProperties": false
       }

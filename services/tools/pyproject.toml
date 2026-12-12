@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=69", "Cython>=3,<4"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kontur-tools"
+version = "1.0.0"
+description = "MCP-сервис источников проекта «Контур»"
+requires-python = ">=3.12"
+dependencies = [
+    "anyio>=4.5,<5",
+    "httpx>=0.27,<1",
+    "jsonschema>=4.18,<5",
+    "mcp>=1.23,<2",
+    "pypdf>=6,<7",
+]
+
+[tool.setuptools]
+packages = ["kontur_tools"]
+include-package-data = false
+
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" }, { file = "setup.py" },
+    { file = "kontur_tools/**/*.py" }, { file = "kontur_tools/*.pyx" },
+    { file = "../../docs/contracts/tools.mcp.schema.json" },
+    { file = "../../docs/examples/flow.json" }, { file = "../../docs/examples/tools.json" },
+]

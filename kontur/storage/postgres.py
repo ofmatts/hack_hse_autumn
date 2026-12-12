@@ -21,6 +21,7 @@ from kontur.contracts.ports import (
     Run,
     Step,
 )
+from kontur.contracts.research import ResearchRequest
 
 
 async def one(db, sql, params=()):
@@ -32,6 +33,7 @@ async def one(db, sql, params=()):
 
 
 def revision(row) -> Revision:
+    metadata = row.get("research") or {}
     return Revision(
         str(row["plan_id"]),
         row["version"],
@@ -39,6 +41,9 @@ def revision(row) -> Revision:
         row["mode"],
         str(row["planning_trace_id"]),
         str(row["run_id"]) if row["run_id"] else None,
+        ResearchRequest(**metadata["request"]) if metadata else None,
+        metadata.get("target_report_chars"),
+        tuple(metadata.get("excluded_sources", ())),
     )
 
 
@@ -46,11 +51,14 @@ async def current(db, plan_id: str) -> Revision:
     row = await one(
         db,
         """
-        SELECT p.id AS plan_id, p.goal, p.mode, p.planning_trace_id,
+        SELECT p.id AS plan_id, p.goal, p.mode, p.planning_trace_id, p.research,
                v.version, v.nodes, r.id AS run_id
         FROM kontur.plans p
         JOIN kontur.revisions v ON (v.plan_id,v.version) = (p.id,p.current_version)
-        LEFT JOIN kontur.runs r ON r.plan_id = p.id
+        LEFT JOIN kontur.runs r ON r.id = (
+            SELECT id FROM kontur.runs WHERE plan_id=p.id
+            ORDER BY approved_at DESC,id DESC LIMIT 1
+        )
         WHERE p.id = %s
     """,
         (plan_id,),
@@ -98,7 +106,7 @@ async def read_run(db, run_id: str) -> Run:
         db,
         """
         SELECT r.id AS run_id, r.plan_id, r.version, r.trace_id, r.status, r.peak_parallel,
-               r.result, r.error_code, p.goal, p.mode, p.planning_trace_id, v.nodes,
+               r.result, r.error_code, p.goal, p.mode, p.planning_trace_id, p.research, v.nodes,
                (SELECT jsonb_object_agg(node_id, to_jsonb(s) - 'run_id')
                 FROM kontur.steps s WHERE s.run_id = r.id) AS steps
         FROM kontur.runs r
@@ -194,14 +202,53 @@ class PostgresStore:
 
             yield check_lock
 
-    async def create(self, graph: Graph, mode: Mode, planning_trace_id: str) -> Revision:
-        plan = Revision(str(uuid4()), 1, graph, mode, planning_trace_id, None)
+    async def migrate(self):
+        from pathlib import Path
+
+        migrations = Path(__file__).with_name("migrations")
+        async with self.connection(autocommit=True) as db:
+            row = await one(db, "SELECT to_regclass('kontur.plans') AS existing")
+            if row["existing"] is None:
+                await db.execute((migrations / "001_init.sql").read_text(encoding="utf-8"))
+            await db.execute((migrations / "002_research.sql").read_text(encoding="utf-8"))
+            await db.execute((migrations / "003_run_controls.sql").read_text(encoding="utf-8"))
+
+    async def create(
+        self,
+        graph: Graph,
+        mode: Mode,
+        planning_trace_id: str,
+        *,
+        request=None,
+        target_report_chars=None,
+        excluded_sources=(),
+    ) -> Revision:
+        plan = Revision(
+            str(uuid4()),
+            1,
+            graph,
+            mode,
+            planning_trace_id,
+            None,
+            request,
+            target_report_chars,
+            excluded_sources,
+        )
+        metadata = (
+            {
+                "request": asdict(request),
+                "target_report_chars": target_report_chars,
+                "excluded_sources": list(excluded_sources),
+            }
+            if request
+            else None
+        )
         async with self.connection() as db:
             await db.execute(
                 """
-                INSERT INTO kontur.plans(id, goal, mode, planning_trace_id) VALUES (%s,%s,%s,%s)
+                INSERT INTO kontur.plans(id, goal, mode, planning_trace_id, research) VALUES (%s,%s,%s,%s,%s)
             """,
-                (plan.plan_id, graph.goal, mode, planning_trace_id),
+                (plan.plan_id, graph.goal, mode, planning_trace_id, Jsonb(metadata)),
             )
             await check_documents(db, plan.plan_id, graph)
             await insert_revision(db, plan)
@@ -210,6 +257,65 @@ class PostgresStore:
     async def current(self, plan_id: str) -> Revision:
         async with self.connection() as db:
             return await current(db, plan_id)
+
+    async def list_plans(self, before: str | None, limit: int) -> list[Revision]:
+        async with self.connection() as db:
+            if before is not None:
+                await one(db, "SELECT id FROM kontur.plans WHERE id=%s", (before,))
+            rows = await db.execute(
+                """
+                SELECT p.id AS plan_id, p.goal, p.mode, p.planning_trace_id, p.research,
+                       v.version, v.nodes, r.id AS run_id
+                FROM kontur.plans p
+                JOIN kontur.revisions v ON (v.plan_id,v.version) = (p.id,p.current_version)
+                LEFT JOIN kontur.runs r ON r.id = (
+                    SELECT id FROM kontur.runs WHERE plan_id=p.id AND version=v.version
+                    ORDER BY approved_at DESC,id DESC LIMIT 1
+                )
+                WHERE %s::uuid IS NULL OR (p.created_at,p.id) <
+                    (SELECT created_at,id FROM kontur.plans WHERE id=%s)
+                ORDER BY p.created_at DESC, p.id DESC LIMIT %s
+                """,
+                (before, before, limit),
+            )
+            return [revision(row) for row in await rows.fetchall()]
+
+    async def list_revisions(self, plan_id: str, before: int | None, limit: int) -> list[Revision]:
+        async with self.connection() as db:
+            await one(db, "SELECT id FROM kontur.plans WHERE id=%s", (plan_id,))
+            rows = await db.execute(
+                """
+                SELECT p.id AS plan_id, p.goal, p.mode, p.planning_trace_id, p.research,
+                       v.version, v.nodes, r.id AS run_id
+                FROM kontur.plans p JOIN kontur.revisions v ON v.plan_id = p.id
+                LEFT JOIN kontur.runs r ON r.id = (
+                    SELECT id FROM kontur.runs WHERE plan_id=p.id AND version=v.version
+                    ORDER BY approved_at DESC,id DESC LIMIT 1
+                )
+                WHERE p.id=%s AND (%s::integer IS NULL OR v.version < %s)
+                ORDER BY v.version DESC LIMIT %s
+                """,
+                (plan_id, before, before, limit),
+            )
+            return [revision(row) for row in await rows.fetchall()]
+
+    async def get_revision(self, plan_id: str, version: int) -> Revision:
+        async with self.connection() as db:
+            row = await one(
+                db,
+                """
+                SELECT p.id AS plan_id, p.goal, p.mode, p.planning_trace_id, p.research,
+                       v.version, v.nodes, r.id AS run_id
+                FROM kontur.plans p JOIN kontur.revisions v ON v.plan_id = p.id
+                LEFT JOIN kontur.runs r ON r.id = (
+                    SELECT id FROM kontur.runs WHERE plan_id=p.id AND version=v.version
+                    ORDER BY approved_at DESC,id DESC LIMIT 1
+                )
+                WHERE p.id=%s AND v.version=%s
+                """,
+                (plan_id, version),
+            )
+            return revision(row)
 
     async def revise(self, plan_id: str, expected: int, graph: Graph) -> Revision:
         async with self.connection() as db:
@@ -269,25 +375,93 @@ class PostgresStore:
             if plan.run_id:
                 return await read_run(db, plan.run_id)
             await check_documents(db, plan_id, plan.graph)
-            run_id = str(uuid4())
-            await db.execute(
-                """
-                INSERT INTO kontur.runs(id,plan_id,version,approved_by,trace_id)
-                VALUES (%s,%s,%s,%s,%s)
-            """,
-                (run_id, plan_id, expected, actor, trace_id),
+            return await self._new_run(db, plan, actor, trace_id)
+
+    async def _new_run(self, db, plan, actor, trace_id):
+        run_id = str(uuid4())
+        await db.execute(
+            """INSERT INTO kontur.runs(id,plan_id,version,approved_by,trace_id)
+               VALUES (%s,%s,%s,%s,%s)""",
+            (run_id, plan.plan_id, plan.version, actor, trace_id),
+        )
+        await db.execute(
+            """INSERT INTO kontur.steps(run_id,node_id)
+               SELECT %s, node->>'id' FROM kontur.revisions, jsonb_array_elements(nodes) AS node
+               WHERE plan_id=%s AND version=%s""",
+            (run_id, plan.plan_id, plan.version),
+        )
+        run = await read_run(db, run_id)
+        await self.write_event(db, root_context(run), "run.approved", version=plan.version)
+        return run
+
+    async def get_parallel(self, default: int) -> int:
+        async with self.connection() as db:
+            cursor = await db.execute(
+                "SELECT value FROM kontur.runtime_settings WHERE key='max_parallel'"
             )
+            row = await cursor.fetchone()
+            return row["value"] if row else default
+
+    async def set_parallel(self, limit: int) -> int:
+        async with self.connection() as db:
             await db.execute(
-                """
-                INSERT INTO kontur.steps(run_id,node_id)
-                SELECT %s, node->>'id' FROM kontur.revisions, jsonb_array_elements(nodes) AS node
-                WHERE plan_id=%s AND version=%s
-            """,
-                (run_id, plan_id, expected),
+                """INSERT INTO kontur.runtime_settings(key,value) VALUES ('max_parallel',%s)
+                   ON CONFLICT(key) DO UPDATE SET value=excluded.value""", (limit,),
             )
+        return limit
+
+    async def pause(self, run_id: str) -> Run:
+        async with self.connection() as db:
+            await one(db, "SELECT id FROM kontur.runs WHERE id=%s FOR UPDATE", (run_id,))
             run = await read_run(db, run_id)
-            await self.write_event(db, root_context(run), "run.approved", version=expected)
-            return run
+            if run.status in {"PAUSED", "PAUSING"}:
+                return run
+            if run.status not in {"QUEUED", "RUNNING"}:
+                raise DomainError("RUN_STATE_CONFLICT", "Запуск уже завершён.")
+            status = "PAUSED" if run.status == "QUEUED" else "PAUSING"
+            await db.execute("UPDATE kontur.runs SET status=%s WHERE id=%s", (status, run_id))
+            await self.write_event(db, root_context(run), "run.pause_requested")
+            return replace(run, status=status)
+
+    async def mark_paused(self, run_id: str) -> Run:
+        async with self.connection() as db:
+            await one(db, "SELECT id FROM kontur.runs WHERE id=%s FOR UPDATE", (run_id,))
+            run = await read_run(db, run_id)
+            if run.status != "PAUSING" or any(s.status == "RUNNING" for s in run.steps):
+                raise RuntimeError("Run has not drained for pause")
+            await db.execute("UPDATE kontur.runs SET status='PAUSED' WHERE id=%s", (run_id,))
+            await self.write_event(db, root_context(run), "run.paused")
+            return replace(run, status="PAUSED")
+
+    async def resume(self, run_id: str) -> Run:
+        async with self.connection() as db:
+            await one(db, "SELECT id FROM kontur.runs WHERE id=%s FOR UPDATE", (run_id,))
+            run = await read_run(db, run_id)
+            if run.status in {"QUEUED", "RUNNING"}:
+                return run
+            if run.status != "PAUSED":
+                raise DomainError("RUN_STATE_CONFLICT", "Дождитесь приостановки запуска.")
+            await db.execute("UPDATE kontur.runs SET status='QUEUED' WHERE id=%s", (run_id,))
+            await self.write_event(db, root_context(run), "run.resumed")
+            return replace(run, status="QUEUED")
+
+    async def restart(self, run_id: str, actor: str, trace_id: str) -> Run:
+        async with self.connection() as db:
+            original = await read_run(db, run_id)
+            plan = await lock_plan(db, original.snapshot.plan_id, approving=True)
+            if plan.run_id != run_id:
+                return await read_run(db, plan.run_id)
+            await one(db, "SELECT id FROM kontur.runs WHERE id=%s FOR UPDATE", (run_id,))
+            original = await read_run(db, run_id)
+            if original.status not in {"PAUSED", "SUCCEEDED", "FAILED", "CANCELLED"}:
+                raise DomainError("RUN_STATE_CONFLICT", "Сначала приостановите запуск.")
+            if original.status == "PAUSED":
+                await db.execute(
+                    """UPDATE kontur.runs SET status='CANCELLED',finished_at=clock_timestamp()
+                       WHERE id=%s""", (run_id,),
+                )
+                await self.write_event(db, root_context(original), "run.cancelled")
+            return await self._new_run(db, plan, actor, trace_id)
 
     async def claim(self) -> Run | None:
         async with self.connection() as db:
@@ -296,7 +470,8 @@ class PostgresStore:
                     SELECT id FROM kontur.runs WHERE status='QUEUED'
                     ORDER BY approved_at,id FOR UPDATE SKIP LOCKED LIMIT 1
                 )
-                UPDATE kontur.runs r SET status='RUNNING', started_at=clock_timestamp()
+                UPDATE kontur.runs r SET status='RUNNING',
+                    started_at=COALESCE(started_at,clock_timestamp())
                 FROM picked WHERE r.id=picked.id RETURNING r.id
             """)
             row = await cursor.fetchone()
@@ -334,7 +509,7 @@ class PostgresStore:
                 (run_id,),
             )
             if (
-                row["status"] != "RUNNING"
+                row["status"] not in {"RUNNING", "PAUSING"}
                 or ctx.run_id != run_id
                 or ctx.node_id != step.node_id
                 or ctx.trace_id != str(row["trace_id"])
@@ -405,7 +580,7 @@ class PostgresStore:
             """
             UPDATE kontur.runs
             SET status=%s, finished_at=clock_timestamp(), result=%s, error_code=%s
-            WHERE id=%s AND status='RUNNING'
+            WHERE id=%s AND status IN ('RUNNING','PAUSING')
             RETURNING GREATEST(0,extract(epoch FROM finished_at-started_at)*1000)::bigint AS ms
         """,
             (status, result, error_code, run.id),
@@ -420,6 +595,20 @@ class PostgresStore:
 
     async def recover(self) -> int:
         async with self.connection() as db:
+            # A requested pause survives a server restart. In-flight work is retried on resume;
+            # already committed reports remain untouched.
+            cursor = await db.execute(
+                "SELECT id FROM kontur.runs WHERE status='PAUSING' ORDER BY id FOR UPDATE"
+            )
+            for row in await cursor.fetchall():
+                await db.execute(
+                    """UPDATE kontur.steps SET status='PENDING', started_ms=NULL,
+                       finished_ms=NULL, report=NULL, error_code=NULL
+                       WHERE run_id=%s AND status='RUNNING'""", (row["id"],),
+                )
+                await db.execute("UPDATE kontur.runs SET status='PAUSED' WHERE id=%s", (row["id"],))
+                paused = await read_run(db, str(row["id"]))
+                await self.write_event(db, root_context(paused), "run.paused", recovered=True)
             cursor = await db.execute("""
                 SELECT id, GREATEST(0,extract(epoch FROM clock_timestamp()-started_at)*1000)::bigint AS ms
                 FROM kontur.runs WHERE status='RUNNING' ORDER BY id FOR UPDATE
@@ -462,7 +651,9 @@ class PostgresStore:
 
 
 def final_report(run: Run) -> Report | None:
-    if run.status != "RUNNING" or any(s.status in {"PENDING", "RUNNING"} for s in run.steps):
+    if run.status not in {"RUNNING", "PAUSING"} or any(
+        s.status in {"PENDING", "RUNNING"} for s in run.steps
+    ):
         raise RuntimeError("Run is not ready to finish")
     if any(s.status != "SUCCEEDED" for s in run.steps):
         return None

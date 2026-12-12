@@ -14,6 +14,9 @@ ERRORS = {
     "VERSION_CONFLICT": (409, "Версия плана изменилась."),
     "ALREADY_APPROVED": (409, "План уже утверждён."),
     "MODE_CHANGED": (409, "Режим изменился. Создайте новый план."),
+    "RUN_STATE_CONFLICT": (
+        409, "Действие недоступно в этом состоянии. Обновите состояние запуска."
+    ),
     "PAYLOAD_TOO_LARGE": (413, "Превышен допустимый размер данных."),
     "UNSUPPORTED_MEDIA": (415, "Неподдерживаемый тип содержимого."),
     "INVALID_INPUT": (422, "Проверьте поля запроса."),
@@ -35,7 +38,8 @@ def error(code: str, path=None, trace_id=None):
     status, message = ERRORS[code]
     if path and not re.fullmatch(
         r"(?:/(?:nodes|version|goal|id|role|instruction|depends_on|calls|query|tool|"
-        r"document_id|pages|plan_id|run_id|after|limit|[0-9]{1,5})){1,10}",
+        r"document_id|pages|plan_id|run_id|after|limit|characteristics|system_prompt|"
+        r"max_report_chars|max_parallel|target_report_chars|excluded_sources|[0-9]{1,5})){1,10}",
         path,
     ):
         path = None

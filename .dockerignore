@@ -1,0 +1,14 @@
+.git
+.venv
+.env
+.pytest_cache
+.ruff_cache
+**/__pycache__
+**/node_modules
+**/build
+**/dist
+**/*.egg-info
+tests/e2e/test-results
+tests/e2e/playwright-report
+reports
+**/.cache

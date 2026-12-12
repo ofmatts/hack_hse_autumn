@@ -55,8 +55,10 @@ def test_secrets_and_live_mode():
     assert "SECRET" not in repr(settings)
     with pytest.raises(ValueError):
         Settings.load(dict(env, AGENT_MODE="live"))
-    with pytest.raises(ValueError):
-        Settings.load(dict(env, MAX_PARALLEL="1"))
+    assert Settings.load(dict(env, MAX_PARALLEL="1")).max_parallel == 1
+    for invalid in ("0", "9"):
+        with pytest.raises(ValueError):
+            Settings.load(dict(env, MAX_PARALLEL=invalid))
     live = Settings.load(
         dict(
             env,

@@ -38,7 +38,7 @@ def api():
 
 def test_create_read_edit_without_execution(api):
     client, service = api
-    assert client.get("/api/config").json() == FLOW["config"]
+    assert client.get("/api/config").json() == {**FLOW["config"], "run_features": ["stream", "history"]}
     assert (
         validated(client.post("/api/plans", json=FLOW["create"]), 201, "PlanView") == FLOW["draft"]
     )
@@ -181,7 +181,7 @@ def test_media_and_size_limits(api):
     validated(
         client.post(url, content=b"%PDF-" + bytes(8 * 1024**2), headers=headers), 413, "Error"
     )
-    validated(client.post("/api/plans", json={"goal": "я" * 70000}), 413, "Error")
+    validated(client.post("/api/plans", json={"goal": "я" * 600000}), 413, "Error")
     service.store.attach.assert_not_awaited()
 
 

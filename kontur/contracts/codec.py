@@ -22,6 +22,34 @@ def check_jsonb_text(value: object) -> None:
             check_jsonb_text(item)
 
 
+def source_excluded(source: Source, restrictions: tuple[str, ...]) -> bool:
+    title = " ".join(source.title.casefold().split())
+
+    def address(value):
+        parsed = urlsplit(value)
+        return (
+            parsed.hostname,
+            parsed.port or (443 if parsed.scheme.casefold() == "https" else 80),
+            parsed.path.rstrip("/"),
+        )
+
+    for item in restrictions:
+        normalized = " ".join(item.casefold().split())
+        if normalized.startswith(("http://", "https://")):
+            try:
+                if any(
+                    address(value) == address(item)
+                    for value in (source.url, source.locator)
+                    if value and value.startswith(("http://", "https://"))
+                ):
+                    return True
+            except ValueError:
+                return True
+        elif normalized and normalized in title:
+            return True
+    return False
+
+
 def decode_nodes(items: list[dict]) -> tuple[Node, ...]:
     check_jsonb_text(items)
 
@@ -109,7 +137,7 @@ def decode_report(data: dict) -> Report:
     if not all(isinstance(data[key], list) for key in ("claims", "gaps", "sources")):
         raise ValueError("Invalid report arrays")
     text = data["text"]
-    if not isinstance(text, str) or not text.strip() or len(text) > 6000:
+    if not isinstance(text, str) or not text.strip() or len(text) > 150_000:
         raise ValueError("Invalid report text")
     if not all(isinstance(gap, str) and gap.strip() for gap in data["gaps"]):
         raise ValueError("Invalid gap")

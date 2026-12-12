@@ -16,6 +16,9 @@ class Settings:
     model: str
     api_key: str
     tool_env: dict[str, str]
+    max_report_chars: int = 50_000
+    host: str = "127.0.0.1"
+    port: int = 8000
 
     @classmethod
     def load(cls, env=None):
@@ -39,7 +42,7 @@ class Settings:
         if mode not in ("demo", "live"):
             raise ValueError("Invalid AGENT_MODE")
         parallel = int(env.get("MAX_PARALLEL", "3"))
-        if not 2 <= parallel <= 8:
+        if not 1 <= parallel <= 8:
             raise ValueError("Invalid MAX_PARALLEL")
         actor = env.get("OPERATOR_ID", "local-operator").strip()
         if not actor:
@@ -56,7 +59,31 @@ class Settings:
             model_url = endpoint("LLM_ENDPOINT")
             model = required("LLM_MODEL")
             api_key = required("LLM_API_KEY")
-            if env.get("SEARCH_ENDPOINT") or env.get("SEARCH_API_KEY"):
+            backend = env.get("SEARCH_BACKEND", "provider")
+            if backend not in {"provider", "arctic_shift", "deepseek"}:
+                raise ValueError("Invalid SEARCH_BACKEND")
+            if "SEARCH_BACKEND" in env:
+                tool_env["SEARCH_BACKEND"] = backend
+            if backend in {"provider", "deepseek"} and (
+                backend == "deepseek" or env.get("SEARCH_ENDPOINT") or env.get("SEARCH_API_KEY")
+            ):
                 tool_env["SEARCH_ENDPOINT"] = endpoint("SEARCH_ENDPOINT")
                 tool_env["SEARCH_API_KEY"] = required("SEARCH_API_KEY")
-        return cls(database_url, mode, parallel, actor, level, model_url, model, api_key, tool_env)
+        maximum = int(env.get("MAX_REPORT_CHARS", "50000"))
+        port = int(env.get("KONTUR_PORT", "8000"))
+        if not 1 <= maximum <= 150_000 or not 1 <= port <= 65535:
+            raise ValueError("Invalid report limit or port")
+        return cls(
+            database_url,
+            mode,
+            parallel,
+            actor,
+            level,
+            model_url,
+            model,
+            api_key,
+            tool_env,
+            maximum,
+            env.get("KONTUR_HOST", "127.0.0.1"),
+            port,
+        )

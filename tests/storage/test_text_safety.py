@@ -13,10 +13,11 @@ import pytest
 
 from kontur.application.dispatcher import Dispatcher
 from kontur.application.runs import RunService
+from kontur.engine.scheduler import Scheduler
 from kontur.integrations.gateway import ToolGateway
 from kontur.storage.postgres import write_event
 from tests.application.support import FLOW, GRAPH
-from tests.stand.components import PreparedEngine, Trace, Worker
+from tests.stand.components import Trace, Worker
 from tests.storage.database import temporary_database
 
 pytestmark = pytest.mark.postgres
@@ -52,7 +53,7 @@ class TextSafetyTests(IsolatedAsyncioTestCase):
 
             client.call.side_effect = tool_response
             tools = ToolGateway(store, client, tracer, "demo")
-            fixture_worker = Worker(tools)
+            fixture_worker = Worker(tools, 0)
             worker = AsyncMock()
 
             async def worker_response(task, ctx):
@@ -64,7 +65,7 @@ class TextSafetyTests(IsolatedAsyncioTestCase):
             worker.execute.side_effect = worker_response
             runs = RunService(
                 store,
-                PreparedEngine(tracer, 0),
+                Scheduler(tracer=tracer, semaphore=asyncio.Semaphore(3)),
                 worker,
                 tracer,
                 tools,

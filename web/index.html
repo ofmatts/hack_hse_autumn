@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Контур — исследовательская станция</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="frame masthead-content">
+      <div class="brand">
+        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M7 8h6l6 8h6M7 24h6l6-8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <rect x="4" y="5" width="6" height="6" rx="1" fill="currentColor"/>
+          <rect x="4" y="21" width="6" height="6" rx="1" fill="currentColor"/>
+          <rect x="22" y="13" width="6" height="6" rx="1" fill="currentColor"/>
+        </svg>
+        <span>Контур</span>
+      </div>
+      <div class="masthead-actions">
+        <button id="open-library" class="button small" type="button">Исследования</button>
+        <button id="switch-theme" class="button small" type="button">Тема</button>
+        <button id="open-commands" class="button small" type="button">Команды</button>
+        <span id="available-tools" class="mono muted" aria-label="Доступные инструменты" hidden></span>
+        <span id="server-mode" class="mode" data-mode="unknown">Подключение</span>
+        <button id="new-plan" class="button small" type="button" hidden>Новый вопрос</button>
+      </div>
+    </div>
+  </header>
+
+  <dialog id="library" class="surface workspace-dialog">
+    <form method="dialog"><button class="button small">Закрыть</button></form>
+    <h2>Исследования</h2>
+    <div id="recent-plans" class="workspace-list"></div>
+    <h2>Шаблоны вопросов</h2>
+    <div id="question-templates" class="workspace-list"></div>
+  </dialog>
+  <dialog id="commands" class="surface workspace-dialog">
+    <form method="dialog"><button class="button small">Закрыть</button></form>
+    <label class="field">Найти команду <input id="command-search" type="search"></label>
+    <div id="command-list" class="workspace-list"></div>
+  </dialog>
+  <main class="frame">
+    <div id="app-error" class="message error global-alert" role="alert" hidden>
+      <p id="app-error-text"></p>
+      <button id="retry-app" class="button small" type="button" hidden>Повторить чтение</button>
+    </div>
+    <p id="demo-label" class="message warning" hidden>Автономная демонстрация · вымышленные материалы и время выполнения</p>
+    <p id="app-loading" class="message" role="status">Подключаемся к оркестратору…</p>
+    <div id="execution-settings" class="execution-settings" hidden>
+      <div class="agent-setting">
+        <label for="agent-limit">Одновременно агентов</label>
+        <select id="agent-limit" aria-describedby="agent-limit-help">
+          <option value="1">1</option><option value="2">2</option>
+          <option value="3">3</option><option value="4">4</option>
+          <option value="5">5</option><option value="6">6</option>
+          <option value="7">7</option><option value="8">8</option>
+        </select>
+      </div>
+      <p id="agent-limit-help" class="muted">Общий лимит для всех исследований. Уже начатые этапы завершатся.</p>
+      <p id="agent-limit-message" role="status"></p>
+    </div>
+
+    <section id="create-screen" class="entry" hidden>
+      <div class="entry-copy">
+        <p class="eyebrow">Параллельное исследование</p>
+        <h1>Что исследуем?</h1>
+        <p class="lede">Сформулируйте вопрос. Контур предложит план с независимыми ветвями, а вы сможете проверить каждый внешний запрос перед запуском.</p>
+      </div>
+      <form id="goal-form" class="surface goal-form">
+        <div class="panel-title">
+          <label for="goal" class="field-label">Вопрос исследования</label>
+          <button id="example-goal" class="text-button" type="button">Подставить пример</button>
+        </div>
+        <textarea id="goal" rows="6" required aria-describedby="goal-counter mode-note" placeholder="Например, какие данные помогут оценить спрос на городской велопрокат?"></textarea>
+        <div class="goal-meta">
+          <p id="mode-note" class="muted" role="status"></p>
+          <span id="goal-counter" class="mono muted">0 / 4000</span>
+        </div>
+        <label id="demo-picker" class="field" hidden>Сценарий
+          <select id="demo-scenario" aria-label="Сценарий"><option value="success">Успешное исследование</option><option value="failure">Отказ инструмента</option><option value="complex">Граф из восьми узлов</option></select>
+        </label>
+        <div class="goal-actions">
+          <a id="open-demo" href="?demo=1">Открыть автономную демонстрацию</a>
+          <button id="create-plan" class="button primary" type="submit" disabled>Составить план <span aria-hidden="true">→</span></button>
+        </div>
+        <details id="research-options" hidden>
+          <summary>Параметры исследования</summary>
+          <label class="field">Характеристики и критерии
+            <textarea id="research-characteristics" rows="3" maxlength="16000"></textarea>
+          </label>
+          <label class="field">Дополнительные инструкции
+            <textarea id="research-system-prompt" rows="3" maxlength="16000"></textarea>
+          </label>
+          <label class="field">Максимальный объём отчёта, символов
+            <input id="research-maximum" type="number" min="1" max="150000" value="50000">
+          </label>
+          <label class="field">Целевой объём, символов; пустое поле — автоматически
+            <input id="research-target" type="number" min="1" max="150000">
+          </label>
+        </details>
+      </form>
+    </section>
+
+    <dialog id="version-dialog" class="surface workspace-dialog">
+      <form method="dialog"><button class="button small">Закрыть</button></form>
+      <h2>Сравнение версий плана</h2><div id="version-content"></div>
+    </dialog>
+    <section id="editor-screen" class="workspace" hidden>
+      <header class="workspace-head">
+        <div class="workspace-heading">
+          <p class="eyebrow">Подготовка</p>
+          <h1 id="editor-title" tabindex="-1">План исследования</h1>
+          <div id="editor-goal" class="workspace-goal"></div>
+        </div>
+        <div class="workspace-meta">
+          <span id="editor-mode" class="mode"></span>
+          <span id="editor-version" class="chip"></span>
+        </div>
+      </header>
+      <div class="workspace-grid editor-layout">
+        <section class="surface graph-panel">
+          <div class="surface-head">
+            <h2>Граф плана</h2>
+            <button id="graph-template" class="button small" type="button">Шаблон графа</button>
+            <button id="add-node" class="button small" type="button">+ Добавить узел</button>
+          </div>
+          <div id="editor-graph" class="graph-canvas" aria-label="Граф плана"></div>
+          <div class="graph-footer">
+            <span id="editor-calls" class="mono"></span>
+              <div class="graph-tools graph-history">
+            <button id="undo-plan" class="button small" type="button">Отменить</button>
+            <button id="redo-plan" class="button small" type="button">Повторить</button>
+            <button id="compare-plan" class="button small" type="button">Сравнить версии</button>
+              </div>
+            <span id="editor-parallel" class="chip"></span>
+          </div>
+        </section>
+        <aside class="surface inspector">
+          <div class="panel-title"><span>Настройки узла</span><button id="toggle-inspector" class="button small" type="button" aria-expanded="true">Свернуть</button></div>
+          <fieldset id="node-fields" class="node-fields" aria-label="Редактирование узла"></fieldset>
+        </aside>
+        <div class="surface approval">
+          <p id="pdf-notice" class="message warning" hidden>После запуска выдержки с указанных страниц PDF будут переданы внешней модели.</p>
+          <div class="approval-state">
+            <strong id="editor-dirty" role="status"></strong>
+            <details class="identifiers">
+              <summary>Трасса планирования</summary>
+              <code id="planning-id"></code>
+            </details>
+          </div>
+          <div class="approval-actions">
+            <button id="save-plan" class="button" type="button">Сохранить правки</button>
+            <button id="approve-plan" class="button primary" type="button"></button>
+          </div>
+          <div id="editor-messages" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="monitor-screen" class="workspace" hidden>
+      <header class="workspace-head">
+        <div class="workspace-heading">
+          <p class="eyebrow">Исполнение</p>
+          <h1 id="monitor-title" tabindex="-1">Ход исследования</h1>
+          <div id="monitor-goal" class="workspace-goal"></div>
+        </div>
+        <div class="workspace-meta">
+          <span id="monitor-mode" class="mode"></span>
+          <span id="monitor-version" class="chip"></span>
+          <span id="run-status" role="status"></span>
+        </div>
+      </header>
+      <div class="monitor-toolbar">
+        <nav class="tabs" aria-label="Представление запуска">
+          <button id="tab-run" class="tab" type="button">Выполнение</button>
+          <button id="tab-trace" class="tab" type="button">Трасса</button>
+        </nav>
+        <dl class="stats">
+          <div><dt>Активных узлов</dt><dd id="active-nodes"></dd></div>
+          <div><dt>Общий лимит</dt><dd id="parallel-limit"></dd></div>
+          <div><dt>Пик параллельности</dt><dd id="peak-nodes"></dd></div>
+        </dl>
+      </div>
+      <p id="monitor-message" class="message warning" role="status" hidden></p>
+      <div id="run-controls" class="run-controls">
+        <div id="run-metrics" class="mono" aria-live="off"></div>
+        <progress id="run-progress" max="1" value="0" aria-label="Завершённые узлы"></progress>
+        <button id="notify-run" class="button small" type="button" hidden>Уведомить о завершении</button>
+        <button id="stop-run" class="button small" type="button" hidden>Остановить исследование</button>
+        <button id="resume-run" class="button primary small" type="button" hidden>Продолжить</button>
+        <button id="restart-run" class="button small" type="button" hidden>Запустить с начала</button>
+        <button id="retry-branch" class="button small" type="button" hidden>Повторить упавшие ветви</button>
+        <p id="run-state-hint" class="muted" role="status" hidden></p>
+        <p id="run-action-message" role="status"></p>
+      </div>
+      <div id="run-view">
+        <div class="workspace-grid">
+          <section class="surface graph-panel">
+            <div class="surface-head"><h2>Шаги запуска</h2></div>
+            <div id="run-graph" class="graph-canvas" aria-label="Граф исполнения"></div>
+            <div id="intervals" class="intervals" hidden></div>
+          </section>
+          <aside id="run-step" class="surface inspector" aria-label="Выбранный шаг"></aside>
+        </div>
+        <section id="run-result" class="surface result" hidden></section>
+      </div>
+      <section id="trace-view" class="surface trace" aria-label="Диагностика запуска" hidden>
+        <div class="surface-head trace-head">
+          <div>
+            <h2>События запуска</h2>
+            <dl class="trace-ids">
+              <div><dt>ID запуска</dt><dd><code id="run-id"></code></dd></div>
+              <div><dt>ID трассы</dt><dd><code id="trace-id"></code></dd></div>
+            </dl>
+          </div>
+          <div class="trace-controls">
+            <label class="sr-only" for="trace-node">Узел трассы</label>
+            <select id="trace-node"></select>
+            <button id="trace-refresh" class="button" type="button">Обновить трассу</button>
+          </div>
+        </div>
+        <p id="trace-message" class="message warning" role="status" hidden></p>
+        <p id="trace-empty" class="trace-empty muted">Для выбранного узла пока нет событий.</p>
+        <div id="trace-table" class="table-wrap" hidden>
+          <table>
+            <thead><tr><th scope="col">Время UTC</th><th scope="col">Операция</th><th scope="col">Узел · попытка</th><th scope="col">Длительность</th><th scope="col">Уровень · код</th></tr></thead>
+            <tbody id="trace-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

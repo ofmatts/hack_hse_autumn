@@ -23,8 +23,63 @@ class MemoryStore:
     def __init__(self):
         self.plans = {}
         self.runs = {}
+        self.revisions = {}
         self.log = []
         self.documents = {}
+        self.parallel = None
+
+    async def get_parallel(self, default):
+        return self.parallel if self.parallel is not None else default
+
+    async def set_parallel(self, limit):
+        self.parallel = limit
+        return limit
+
+    async def pause(self, run_id):
+        run = await self.read(run_id)
+        if run.status in {"PAUSED", "PAUSING"}:
+            return run
+        if run.status not in {"QUEUED", "RUNNING"}:
+            raise DomainError("RUN_STATE_CONFLICT", "Run is complete")
+        run = replace(run, status="PAUSED" if run.status == "QUEUED" else "PAUSING")
+        self.runs[run_id] = run
+        await self.event(root(run), "run.pause_requested")
+        return run
+
+    async def mark_paused(self, run_id):
+        run = await self.read(run_id)
+        assert run.status == "PAUSING" and all(s.status != "RUNNING" for s in run.steps)
+        self.runs[run_id] = replace(run, status="PAUSED")
+        await self.event(root(run), "run.paused")
+        return self.runs[run_id]
+
+    async def resume(self, run_id):
+        run = await self.read(run_id)
+        if run.status in {"RUNNING", "QUEUED"}:
+            return run
+        if run.status != "PAUSED":
+            raise DomainError("RUN_STATE_CONFLICT", "Wait for pause")
+        self.runs[run_id] = replace(run, status="QUEUED")
+        await self.event(root(run), "run.resumed")
+        return self.runs[run_id]
+
+    async def restart(self, run_id, actor, trace_id):
+        original = await self.read(run_id)
+        plan = await self.current(original.snapshot.plan_id)
+        if plan.run_id != run_id:
+            return await self.read(plan.run_id)
+        if original.status not in {"PAUSED", "SUCCEEDED", "FAILED", "CANCELLED"}:
+            raise DomainError("RUN_STATE_CONFLICT", "Pause first")
+        if original.status == "PAUSED":
+            self.runs[run_id] = replace(original, status="CANCELLED")
+            await self.event(root(original), "run.cancelled")
+        plan = replace(plan, run_id=str(uuid4()))
+        run = Run(plan.run_id, plan, trace_id, "QUEUED",
+                  tuple(Step(node.id, "PENDING") for node in plan.graph.nodes), 0)
+        self.plans[plan.plan_id] = plan
+        self.runs[run.id] = run
+        await self.event(root(run), "run.approved", version=plan.version)
+        return run
 
     async def current(self, plan_id):
         if plan_id not in self.plans:
@@ -34,7 +89,32 @@ class MemoryStore:
     async def create(self, graph, mode, planning_trace_id):
         plan = Revision(str(uuid4()), 1, graph, mode, planning_trace_id, None)
         self.plans[plan.plan_id] = plan
+        self.revisions[plan.plan_id] = {plan.version: plan}
         return plan
+
+    async def list_plans(self, before, limit):
+        ids = list(reversed(self.plans))
+        if before is not None:
+            await self.current(before)
+            ids = ids[ids.index(before) + 1:]
+        return [self.plans[plan_id] for plan_id in ids[:limit]]
+
+    async def list_revisions(self, plan_id, before, limit):
+        await self.current(plan_id)
+        versions = reversed(self.revisions[plan_id])
+        return [
+            await self.get_revision(plan_id, version)
+            for version in versions if before is None or version < before
+        ][:limit]
+
+    async def get_revision(self, plan_id, version):
+        current = await self.current(plan_id)
+        if current.version == version:
+            return current
+        try:
+            return self.revisions[plan_id][version]
+        except KeyError:
+            raise DomainError("NOT_FOUND", "Unknown revision") from None
 
     async def draft(self, plan_id):
         plan = await self.current(plan_id)
@@ -46,6 +126,7 @@ class MemoryStore:
         plan = await self.draft(plan_id)
         check_version(plan, expected)
         self.plans[plan_id] = replace(plan, version=expected + 1, graph=graph)
+        self.revisions[plan_id][expected + 1] = self.plans[plan_id]
         return self.plans[plan_id]
 
     async def attach(self, plan_id, content):
