@@ -9,9 +9,16 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "ruff>=0.17",
+    "jsonschema>=4.23,<5",
     "pylint>=4.2",
+    "pytest>=9,<10",
+    "ruff>=0.17",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = ["postgres: требует PostgreSQL и переменную KONTUR_TEST_DSN"]
 
 [tool.uv]
 # Корневой проект не собирается в wheel: код импортируется из корня репозитория.
