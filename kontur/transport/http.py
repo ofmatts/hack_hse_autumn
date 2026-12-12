@@ -93,12 +93,20 @@ def create_app(plans: PlanService, runs: RunService, max_parallel: int) -> FastA
     async def config():
         return {
             "mode": plans.mode,
-            "max_parallel": max_parallel,
+            "max_parallel": runs.limiter.limit if runs.limiter is not None else max_parallel,
             "tools": await plans.tools.available(),
-            "run_features": ["stream", "history"],
+            "run_features": ["stream", "history"] + (
+                ["pause", "resume", "restart", "parallelism"] if runs.limiter is not None else []
+            ),
             **({"max_prompt_chars": 128_000, "max_report_chars": plans.max_report_chars}
                if plans.research else {}),
         }
+
+    @app.patch("/api/config")
+    async def configure(request: Request):
+        data = await payload(request, "Parallelism")
+        await runs.set_parallel(data["max_parallel"])
+        return await config()
 
     def page_params(request: Request):
         query = request.query_params
@@ -181,6 +189,18 @@ def create_app(plans: PlanService, runs: RunService, max_parallel: int) -> FastA
     async def read(run_id: str):
         return run_view(await store.read(identifier(run_id)))
 
+    @app.post("/api/runs/{run_id}/pause", status_code=202)
+    async def pause(run_id: str):
+        return run_view(await runs.pause(identifier(run_id)))
+
+    @app.post("/api/runs/{run_id}/resume", status_code=202)
+    async def resume(run_id: str):
+        return run_view(await runs.resume(identifier(run_id)))
+
+    @app.post("/api/runs/{run_id}/restart", status_code=202)
+    async def restart(run_id: str):
+        return run_view(await runs.restart(identifier(run_id)))
+
     @app.get("/api/runs/{run_id}/events")
     async def events(run_id: str, request: Request):
         query = request.query_params
@@ -218,7 +238,7 @@ def create_app(plans: PlanService, runs: RunService, max_parallel: int) -> FastA
                     return
                 run = await store.read(run_id)
                 events = await store.events(run_id, cursor, 100)
-                terminal = run.status in ("SUCCEEDED", "FAILED")
+                terminal = run.status in ("SUCCEEDED", "FAILED", "CANCELLED")
                 if events or tick == 0 or terminal:
                     if events:
                         cursor = events[-1]["seq"]

@@ -69,6 +69,62 @@ class PipelineTests(AsyncTestCase):
         self.assertEqual(result.plan.request.system_prompt, "prefer tables")
         self.assertEqual(result.plan.version, 2)
 
+    async def test_multistage_plan_analyzes_parents_without_searching_again(self):
+        model = FixtureModel()
+        original = model.complete
+        stages = (
+            ("demand", "Исследовать спрос на шины", [], True),
+            ("supply", "Изучить поставщиков шин", [], True),
+            ("legal", "Проверить требования к продаже шин", [], True),
+            ("economics", "Оценить экономику шинного магазина", ["demand", "supply"], False),
+            ("decision", "Подготовить рекомендации по запуску", ["economics", "legal"], False),
+        )
+
+        async def complete(template, payload, ctx):
+            raw = await original(template, payload, ctx)
+            if template == "planner.v2":
+                value = json.loads(raw)
+                value["nodes"] = [
+                    {
+                        "id": name,
+                        "role": title,
+                        "instruction": title + ". Используй выводы входных этапов.",
+                        "depends_on": parents,
+                        "calls": [{"tool": "web.search", "query": title}] if search else [],
+                    }
+                    for name, title, parents, search in stages
+                ]
+                return json.dumps(value, ensure_ascii=False)
+            return raw
+
+        model.complete = complete
+        planner, worker = build_research_agents(
+            mode="live", tools=self.tools, pages=self.pages, tracer=self.tracer, model_adapter=model
+        )
+        service = Graph(
+            planner=planner, worker=worker, engine=self.engine, tracer=self.tracer,
+            max_report_chars=50_000,
+        )
+        draft = await service.prepare("Проанализируй открытие бизнеса по продаже шин")
+        self.assertEqual(self.tools.calls, [])
+        self.assertEqual([node.role for node in draft.graph.nodes], [s[1] for s in stages])
+        result = await service.execute(draft)
+        self.assertEqual(result.status, "SUCCEEDED")
+        self.assertEqual(len(self.tools.calls), 3)
+        analysis = next(
+            payload for template, payload, _ in model.calls
+            if template == "researcher.v2" and payload["node"]["id"] == "economics"
+        )
+        self.assertEqual(
+            {parent["node_id"] for parent in analysis["parents"]}, {"demand", "supply"}
+        )
+        self.assertEqual(analysis["documents"], [])
+        final = next(payload for template, payload, _ in model.calls if template == "synthesis.v2")
+        self.assertEqual({parent["node_id"] for parent in final["parents"]}, {"economics", "legal"})
+        self.assertEqual(len(final["sources"]), 3)
+        for source in final["sources"]:
+            self.assertIn(source["url"], result.markdown)
+
     async def test_execution_scope_can_authorize_calls_in_memory_and_clean_up(self):
         active, states, events = {}, {}, []
         tools = self.tools

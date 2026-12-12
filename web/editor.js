@@ -1,4 +1,5 @@
 import { readVersions, rememberPlan } from "./workspace.js";
+import { setMarkdown } from "./markdown.js";
 import { api, describeError } from "./api.js";
 import { inspect, renderGraph } from "./graph.js";
 import { button, byId, el, field, option } from "./ui.js";
@@ -46,7 +47,7 @@ export class Editor {
     this.selected = this.nodes.some(node => node.id === this.selected) ? this.selected : this.nodes[0]?.id;
     this.issue = null;
     this.recovery = null;
-    byId("editor-goal").textContent = plan.goal;
+    setMarkdown(byId("editor-goal"), plan.goal);
     byId("planning-id").textContent = plan.planning_trace_id;
     this.renderPanel();
     this.refresh();

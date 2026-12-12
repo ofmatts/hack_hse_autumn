@@ -61,7 +61,7 @@ class ToolGateway:
         if (
             run.id != ctx.run_id
             or plan.run_id != run.id
-            or run.status != "RUNNING"
+            or run.status not in {"RUNNING", "PAUSING"}
             or not running
             or ctx.trace_id != run.trace_id
             or ctx.plan_id != plan.plan_id
@@ -175,7 +175,7 @@ class ToolGateway:
         key = (ctx.run_id, ctx.node_id, call_index)
         used = self.read_ids.get(key, set())
         if (
-            run.status != "RUNNING"
+            run.status not in {"RUNNING", "PAUSING"}
             or plan.run_id != run.id
             or plan.mode != self.mode
             or ctx.trace_id != run.trace_id

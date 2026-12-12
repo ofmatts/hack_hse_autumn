@@ -1,4 +1,5 @@
 import { reportTools } from "./report-tools.js";
+import { markdown, setMarkdown } from "./markdown.js";
 import { api, describeError } from "./api.js";
 import { inspect, renderGraph } from "./graph.js";
 import { badge, button, byId, el, field, option } from "./ui.js";
@@ -29,7 +30,7 @@ function sourceCard(source) {
   } else if (source.kind === "arxiv.search") {
     details.append(el("p", "muted", `${source.locator} · аннотация`));
   }
-  details.append(el("blockquote", "", source.excerpt));
+  details.append(setMarkdown(el("blockquote"), source.excerpt));
   const href = source.kind !== "pdf.read" && externalUrl(source.url);
   if (href) {
     const link = el("a", "", "Открыть источник ↗");
@@ -41,27 +42,18 @@ function sourceCard(source) {
   return details;
 }
 
-function report(output, sources) {
+function report(output, sources, headingLevel = 3) {
   const section = el("div", "report");
   const cards = new Map(sources.map(source => [source.id, sourceCard(source)]));
-  for (const line of output.split("\n")) {
-    if (!line.trim()) continue;
-    const paragraph = el("p", "claim");
-    for (const piece of line.split(/(\[S-[0-9a-f]{16}\])/g)) {
-      const section = cards.get(piece.slice(1, -1));
-      if (section) {
-        const citation = button(piece.slice(1, -1), () => {
-          section.open = true;
-          section.querySelector("summary").focus();
-          section.scrollIntoView({ block: "nearest" });
-        }, "citation");
-        paragraph.append(citation);
-      } else {
-        paragraph.append(document.createTextNode(piece));
-      }
-    }
-    section.append(paragraph);
-  }
+  section.append(markdown(output, { headingLevel, citation: id => {
+    const card = cards.get(id);
+    if (!card) return null;
+    return button(id, () => {
+      card.open = true;
+      card.querySelector("summary").focus();
+      card.scrollIntoView({ block: "nearest" });
+    }, "citation");
+  } }));
   if (cards.size) {
     const list = el("div", "sources");
     list.append(el("h3", "", "Источники"), ...cards.values());
@@ -118,15 +110,21 @@ export class Monitor {
     this.observedAt = Date.now();
     const stop = byId("stop-run");
     const retry = byId("retry-branch");
+    const resume = byId("resume-run");
+    const restart = byId("restart-run");
     byId("run-action-message").textContent = "";
     const action = async callback => {
-      stop.disabled = retry.disabled = true;
+      if (this.actionPending) return;
+      this.actionPending = true;
+      byId("run-action-message").textContent = "";
+      stop.disabled = retry.disabled = resume.disabled = restart.disabled = true;
       try {
         await callback();
       } catch (error) {
         byId("run-action-message").textContent = describeError(error);
       } finally {
-        stop.disabled = retry.disabled = false;
+        this.actionPending = false;
+        if (!this.controller.signal.aborted) this.renderMetrics();
       }
     };
     const notification = byId("notify-run");
@@ -139,10 +137,15 @@ export class Monitor {
       }
     };
     stop.onclick = () => void action(async () => {
-      await operations.stop(this.plan.run_id);
+      await (operations.pause ?? operations.stop)(this.plan.run_id);
       await this.poll();
     });
     retry.onclick = () => void action(async () => onRetry(await operations.retry(this.plan.run_id)));
+    resume.onclick = () => void action(async () => {
+      await operations.resume(this.plan.run_id);
+      await this.poll();
+    });
+    restart.onclick = () => void action(async () => onRetry(await operations.restart(this.plan.run_id)));
     this.controller = new AbortController();
     this.events = new Map();
     this.cursor = 0;
@@ -158,7 +161,7 @@ export class Monitor {
     this.runError = null;
     this.eventsPending = false;
     this.pollPending = false;
-    byId("monitor-goal").textContent = plan.goal;
+    setMarkdown(byId("monitor-goal"), plan.goal);
     byId("run-id").textContent = plan.run_id;
     byId("monitor-mode").textContent = plan.mode;
     byId("monitor-mode").dataset.mode = plan.mode;
@@ -330,7 +333,25 @@ export class Monitor {
     ].filter(Boolean);
     byId("run-metrics").textContent = metrics.join(" · ");
     byId("notify-run").hidden = !("Notification" in window) || Notification.permission !== "default" || terminal(run);
-    byId("stop-run").hidden = !this.operations.stop || terminal(run);
+    const pauseSupported = !!this.operations.pause;
+    const pause = byId("stop-run");
+    pause.textContent = pauseSupported ? "Приостановить" : "Остановить исследование";
+    pause.hidden = !(pauseSupported || this.operations.stop) || terminal(run) || run.status === "PAUSED";
+    pause.disabled = !!this.actionPending || run.status === "PAUSING";
+    const resume = byId("resume-run");
+    resume.hidden = !this.operations.resume || run.status !== "PAUSED";
+    resume.disabled = !!this.actionPending;
+    const restart = byId("restart-run");
+    restart.hidden = !this.operations.restart;
+    restart.disabled = !!this.actionPending || !(terminal(run) || run.status === "PAUSED");
+    restart.title = restart.disabled ? "Сначала приостановите выполнение графа" : "Повторить весь граф в новой попытке";
+    const hint = byId("run-state-hint");
+    hint.hidden = !pauseSupported;
+    hint.textContent = run.status === "PAUSING" ?
+      "Завершаем начатые этапы. Следующие этапы будут ждать продолжения." :
+      run.status === "PAUSED" ? "Результаты сохранены. Продолжите оставшиеся этапы или запустите граф с начала." :
+      terminal(run) ? "Запуск с начала повторит все этапы в новой попытке." :
+      "Пауза сохранит результаты и остановит запуск следующих этапов.";
     const latest = [...this.events.values()].reverse();
     for (const card of byId("run-graph").querySelectorAll('[data-status="RUNNING"]')) {
       const current = latest.find(event => event.node_id === card.dataset.nodeId &&
@@ -345,6 +366,7 @@ export class Monitor {
       if (detail.textContent !== label) detail.textContent = label;
     }
     byId("retry-branch").hidden = !this.operations.retry || run.status !== "FAILED";
+    byId("retry-branch").disabled = !!this.actionPending;
   }
 
   renderRun() {
@@ -390,7 +412,7 @@ export class Monitor {
     const step = this.run?.steps[node.id];
     const heading = el("div", "panel-title");
     heading.append(el("h3", "", node.role), el("code", "", node.id));
-    root.replaceChildren(heading, el("p", "prewrap", node.instruction));
+    root.replaceChildren(heading, markdown(node.instruction, { headingLevel: 4 }));
     if (step) {
       root.append(badge(step.status), el("p", "muted", stepTime(step)));
       if (step.error_code) {
@@ -421,7 +443,7 @@ export class Monitor {
       }
     }
     if (step?.output.trim()) {
-      root.append(el("h4", "", "Результат узла"), report(step.output, step.sources));
+      root.append(el("h4", "", "Результат узла"), report(step.output, step.sources, 5));
     }
   }
 

@@ -7,6 +7,56 @@ async function openDraft(page) {
   await expect(page.locator("#editor-screen")).toBeVisible();
 }
 
+test("HTTP · лимит агентов, пауза после текущего этапа, продолжение и запуск с начала", async ({ page }) => {
+  test.setTimeout(60000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await openDraft(page);
+  try {
+    await page.getByLabel("Одновременно агентов", { exact: true }).selectOption("1");
+    await expect(page.locator("#agent-limit-message")).toContainText("Сохранено: до 1");
+    await page.getByRole("button", { name: /Утвердить версию/ }).click();
+    await expect(page.locator("#active-nodes")).toHaveText("1");
+    await expect(page.getByRole("button", { name: "Запустить с начала", exact: true })).toBeDisabled();
+    await page.getByRole("button", { name: "Приостановить", exact: true }).click();
+    await expect(page.locator("#run-status")).toHaveText("На паузе", { timeout: 8000 });
+    await expect(page.locator("#active-nodes")).toHaveText("0");
+    const runId = await page.locator("#run-id").textContent();
+    const paused = await (await page.request.get(`/api/runs/${runId}`)).json();
+    const saved = Object.entries(paused.steps).filter(([, step]) => step.status === "SUCCEEDED");
+    expect(saved.length).toBeGreaterThan(0);
+    expect(saved.length).toBeLessThan(3);
+    expect(paused.peak_parallel).toBe(1);
+    await page.reload();
+    await expect(page.locator("#run-status")).toHaveText("На паузе");
+    await expect(page.getByLabel("Одновременно агентов", { exact: true })).toHaveValue("1");
+    for (const width of [1440, 320, 768, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await expect(page.getByRole("button", { name: "Продолжить", exact: true })).toBeVisible();
+      if (width === 1440 || width === 320) await page.screenshot({
+        path: `../../reports/run-controls/paused-${width}.png`, fullPage: true,
+      });
+    }
+    await page.getByRole("button", { name: "Продолжить", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Итог исследования", exact: true })).toBeVisible({ timeout: 12000 });
+    const complete = await (await page.request.get(`/api/runs/${runId}`)).json();
+    for (const [id, step] of saved) expect(complete.steps[id]).toEqual(step);
+    await page.getByRole("button", { name: "Запустить с начала", exact: true }).click();
+    await expect(page.locator("#run-id")).not.toHaveText(runId);
+    const newId = await page.locator("#run-id").textContent();
+    const restarted = await (await page.request.get(`/api/runs/${newId}`)).json();
+    expect(restarted.trace_id).not.toBe(complete.trace_id);
+    await page.reload();
+    await expect(page.locator("#run-id")).toHaveText(newId);
+    await expect(page.getByRole("heading", { name: "Итог исследования", exact: true })).toBeVisible({ timeout: 12000 });
+    expect((await (await page.request.get(`/api/runs/${runId}`)).json()).result).toBe(complete.result);
+    expect(errors).toEqual([]);
+  } finally {
+    await page.request.patch("/api/config", { data: { max_parallel: 3 }, timeout: 3000 });
+  }
+});
+
 test("HTTP · редактирование, второй вызов, промежуточный узел, отчёт и трасса", async ({ page }) => {
   await openDraft(page);
   const draft = await page.request.get("/api/plans/" + new URL(page.url()).searchParams.get("plan"));

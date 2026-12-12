@@ -29,6 +29,7 @@ export function option(value, text = value) {
 export const statuses = {
   PENDING: "Ожидает", QUEUED: "В очереди", RUNNING: "В работе",
   SUCCEEDED: "Завершён", FAILED: "Ошибка", SKIPPED: "Пропущен", CANCELLED: "Остановлен",
+  PAUSING: "Приостанавливается", PAUSED: "На паузе",
 };
 
 export function badge(status) {

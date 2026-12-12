@@ -26,6 +26,60 @@ class MemoryStore:
         self.revisions = {}
         self.log = []
         self.documents = {}
+        self.parallel = None
+
+    async def get_parallel(self, default):
+        return self.parallel if self.parallel is not None else default
+
+    async def set_parallel(self, limit):
+        self.parallel = limit
+        return limit
+
+    async def pause(self, run_id):
+        run = await self.read(run_id)
+        if run.status in {"PAUSED", "PAUSING"}:
+            return run
+        if run.status not in {"QUEUED", "RUNNING"}:
+            raise DomainError("RUN_STATE_CONFLICT", "Run is complete")
+        run = replace(run, status="PAUSED" if run.status == "QUEUED" else "PAUSING")
+        self.runs[run_id] = run
+        await self.event(root(run), "run.pause_requested")
+        return run
+
+    async def mark_paused(self, run_id):
+        run = await self.read(run_id)
+        assert run.status == "PAUSING" and all(s.status != "RUNNING" for s in run.steps)
+        self.runs[run_id] = replace(run, status="PAUSED")
+        await self.event(root(run), "run.paused")
+        return self.runs[run_id]
+
+    async def resume(self, run_id):
+        run = await self.read(run_id)
+        if run.status in {"RUNNING", "QUEUED"}:
+            return run
+        if run.status != "PAUSED":
+            raise DomainError("RUN_STATE_CONFLICT", "Wait for pause")
+        self.runs[run_id] = replace(run, status="QUEUED")
+        await self.event(root(run), "run.resumed")
+        return self.runs[run_id]
+
+    async def restart(self, run_id, actor, trace_id):
+        original = await self.read(run_id)
+        plan = await self.current(original.snapshot.plan_id)
+        if plan.run_id != run_id:
+            return await self.read(plan.run_id)
+        if original.status not in {"PAUSED", "SUCCEEDED", "FAILED", "CANCELLED"}:
+            raise DomainError("RUN_STATE_CONFLICT", "Pause first")
+        if original.status == "PAUSED":
+            self.runs[run_id] = replace(original, status="CANCELLED")
+            await self.event(root(original), "run.cancelled")
+        plan = replace(plan, run_id=str(uuid4()))
+        run = Run(plan.run_id, plan, trace_id, "QUEUED",
+                  tuple(Step(node.id, "PENDING") for node in plan.graph.nodes), 0)
+        self.plans[plan.plan_id] = plan
+        self.runs[run.id] = run
+        await self.event(root(run), "run.approved", version=plan.version)
+        return run
 
     async def current(self, plan_id):
         if plan_id not in self.plans:

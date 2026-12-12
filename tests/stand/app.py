@@ -5,6 +5,7 @@ from contextlib import aclosing, asynccontextmanager
 from kontur.application.dispatcher import Dispatcher
 from kontur.application.plans import PlanService
 from kontur.application.runs import RunService
+from kontur.engine.control import ConcurrencyLimit
 from kontur.engine.scheduler import Scheduler
 from kontur.integrations.gateway import ToolGateway
 from kontur.integrations.mcp import McpClient
@@ -29,7 +30,8 @@ async def stand(*, postgres=False, delay=0.1):
         tracer = Trace(event)
         tools = ToolGateway(store, client, tracer, "demo")
         max_parallel = 3
-        engine = Scheduler(tracer=tracer, semaphore=asyncio.Semaphore(max_parallel))
+        limiter = ConcurrencyLimit(max_parallel)
+        engine = Scheduler(tracer=tracer, semaphore=limiter)
         plans = PlanService(store, engine, Planner(), tracer, tools, "demo")
         runs = RunService(
             store,
@@ -40,6 +42,7 @@ async def stand(*, postgres=False, delay=0.1):
             "demo",
             "test-operator",
             asyncio.Event(),
+            limiter=limiter,
         )
         dispatcher = Dispatcher(runs, check_lock, tools.release_run)
         app = create_app(plans, runs, max_parallel)

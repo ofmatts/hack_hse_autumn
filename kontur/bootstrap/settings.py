@@ -42,7 +42,7 @@ class Settings:
         if mode not in ("demo", "live"):
             raise ValueError("Invalid AGENT_MODE")
         parallel = int(env.get("MAX_PARALLEL", "3"))
-        if not 2 <= parallel <= 8:
+        if not 1 <= parallel <= 8:
             raise ValueError("Invalid MAX_PARALLEL")
         actor = env.get("OPERATOR_ID", "local-operator").strip()
         if not actor:

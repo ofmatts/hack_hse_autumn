@@ -59,11 +59,15 @@ UTF-8, JSON без неизвестных полей. Строки не прив
 | Метод | Нормальный результат | Правила |
 |---|---|---|
 | GET /api/config | 200 Config | Режим, лимит и доступные инструменты, секретов нет |
+| PATCH /api/config | 200 Config | `{max_parallel: 1..8}`; общий лимит сохраняется и меняется без отмены работающих агентов |
 | POST /api/plans | 201 PlanView | Вызов планировщика. Повтор может создать новый план и расходовать бюджет |
 | POST /api/plans/{plan_id}/documents | 201 Document | Только для черновика, application/pdf до 8 МиБ. Содержимое не анализируется при загрузке |
 | GET /api/plans/{plan_id} | 200 PlanView | Текущая версия, planning_trace_id, флаг параллельности, run_id |
 | PUT /api/plans/{plan_id} | 200 PlanView | Полная замена массива nodes с проверкой ожидаемой версии |
 | POST /api/plans/{plan_id}/approve-and-run | 202 RunView | Новая или уже существующая работа с тем же ID. Никаких запросов поиска в обработчике |
+| POST /api/runs/{run_id}/pause | 202 RunView | QUEUED → PAUSED или RUNNING → PAUSING → PAUSED; текущие этапы заканчиваются |
+| POST /api/runs/{run_id}/resume | 202 RunView | PAUSED → QUEUED; готовые отчёты используются повторно |
+| POST /api/runs/{run_id}/restart | 202 RunView | Новая попытка утверждённого графа; прежняя должна быть приостановлена или завершена. Повтор запроса с прежним ID возвращает ту же новую попытку |
 | GET /api/runs/{run_id} | 200 RunView | Все шаги одним согласованным снимком. Содержит trace_id |
 | GET /api/runs/{run_id}/events?after=0&limit=100 | 200 EventPage | Только очищенные события запуска по возрастанию seq, без тел. Следующая страница от next_after, граница исключается |
 

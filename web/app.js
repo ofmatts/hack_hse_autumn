@@ -14,6 +14,31 @@ let screen;
 let creating = false;
 let loading = false;
 let retry;
+let savingParallel = false;
+
+function renderParallel() {
+  byId("execution-settings").hidden = !config?.run_features?.includes("parallelism");
+  byId("agent-limit").value = String(config?.max_parallel ?? 3);
+  byId("agent-limit").disabled = savingParallel;
+  byId("parallel-limit").textContent = config?.max_parallel ?? "—";
+}
+
+byId("agent-limit").onchange = async () => {
+  if (savingParallel) return;
+  const limit = Number(byId("agent-limit").value);
+  savingParallel = true;
+  byId("agent-limit").disabled = true;
+  byId("agent-limit-message").textContent = "Сохраняем лимит…";
+  try {
+    config = await api.configure(limit);
+    byId("agent-limit-message").textContent = `Сохранено: до ${config.max_parallel} агентов одновременно.`;
+  } catch (error) {
+    byId("agent-limit-message").textContent = describeError(error);
+  } finally {
+    savingParallel = false;
+    renderParallel();
+  }
+};
 
 function show(name) {
   screen = name;
@@ -84,6 +109,7 @@ async function loadConfig() {
   mode.dataset.mode = config?.mode ?? "unknown";
   byId("available-tools").textContent = config ? (config.tools?.join(" · ") || "Каталог пуст") : "";
   byId("available-tools").hidden = !config;
+  renderParallel();
   refreshGoal();
   if (config?.max_report_chars) {
     byId("research-maximum").max = config.max_report_chars;

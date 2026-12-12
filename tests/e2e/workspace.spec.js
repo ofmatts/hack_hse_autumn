@@ -266,6 +266,7 @@ test("смена режима · старый план заблокирован,
   const mock = service();
   await mock.install(page);
   await page.goto(planUrl(flow.draft.id));
+  await expect(approval(page)).toBeEnabled();
   mock.setConfig({ ...flow.config, mode: "live" });
   mock.approvalError = { ...flow.conflict, code: "MODE_CHANGED", message: "Режим изменился." };
   await approval(page).click();

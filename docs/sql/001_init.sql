@@ -36,13 +36,13 @@ ALTER TABLE kontur.plans ADD CONSTRAINT current_revision_fk
 
 CREATE TABLE kontur.runs (
     id uuid PRIMARY KEY,
-    plan_id uuid NOT NULL UNIQUE,
+    plan_id uuid NOT NULL,
     version integer NOT NULL,
     trace_id uuid NOT NULL UNIQUE,
     approved_by text NOT NULL CHECK (btrim(approved_by) <> ''),
     approved_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     status text NOT NULL DEFAULT 'QUEUED'
-        CHECK (status IN ('QUEUED','RUNNING','SUCCEEDED','FAILED')),
+        CHECK (status IN ('QUEUED','RUNNING','PAUSING','PAUSED','SUCCEEDED','FAILED','CANCELLED')),
     started_at timestamptz,
     finished_at timestamptz,
     peak_parallel smallint NOT NULL DEFAULT 0 CHECK (peak_parallel BETWEEN 0 AND 8),
@@ -50,13 +50,21 @@ CREATE TABLE kontur.runs (
     error_code text,
     FOREIGN KEY (plan_id, version) REFERENCES kontur.revisions(plan_id, version),
     UNIQUE (id, trace_id),
-    CHECK ((status = 'QUEUED') = (started_at IS NULL)),
-    CHECK ((status IN ('SUCCEEDED','FAILED')) = (finished_at IS NOT NULL)),
+    CHECK (status NOT IN ('RUNNING','PAUSING','SUCCEEDED','FAILED') OR started_at IS NOT NULL),
+    CHECK ((status IN ('SUCCEEDED','FAILED','CANCELLED')) = (finished_at IS NOT NULL)),
     CHECK ((status = 'SUCCEEDED') = (result IS NOT NULL)),
     CHECK ((status = 'FAILED') = (error_code IS NOT NULL)),
     CHECK (result IS NULL OR char_length(result) BETWEEN 1 AND 150000)
 );
 CREATE INDEX queued_runs_idx ON kontur.runs(approved_at, id) WHERE status = 'QUEUED';
+CREATE UNIQUE INDEX one_active_run_per_plan ON kontur.runs(plan_id)
+    WHERE status IN ('QUEUED','RUNNING','PAUSING','PAUSED');
+CREATE INDEX latest_run_per_plan ON kontur.runs(plan_id, approved_at DESC, id DESC);
+
+CREATE TABLE kontur.runtime_settings (
+    key text PRIMARY KEY CHECK (key = 'max_parallel'),
+    value smallint NOT NULL CHECK (value BETWEEN 1 AND 8)
+);
 
 CREATE TABLE kontur.steps (
     run_id uuid NOT NULL REFERENCES kontur.runs(id),

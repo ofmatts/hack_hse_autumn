@@ -90,7 +90,7 @@ summary { cursor: pointer; }
 .workspace { padding-block: 34px 50px; }
 .workspace-head { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
 .workspace-heading { min-width: 0; }
-.workspace-goal { margin-top: 10px; color: var(--muted); max-width: 900px; white-space: pre-wrap; }
+.workspace-goal { margin-top: 10px; color: var(--muted); max-width: 900px; }
 .workspace-meta { display: flex; align-items: center; justify-content: end; flex-wrap: wrap; gap: 8px; flex-shrink: 0; }
 .workspace-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(310px, 365px); align-items: start; gap: 16px; }
 .editor-layout { grid-template-rows: min-content 1fr; }
@@ -180,7 +180,30 @@ input[type="file"] { font-size: .82rem; }
 .approved-call { border-left: 2px solid var(--line); padding-left: 8px; white-space: pre-wrap; }
 .result { padding: 18px; margin-top: 16px; }
 .result > * + *, .report > * + * { margin-top: 10px; }
-.claim { white-space: pre-wrap; }
+.markdown { min-width: 0; max-width: 100%; line-height: 1.65; overflow-wrap: anywhere; }
+.markdown > * { margin: 0; }
+.markdown > * + *, .markdown blockquote > * + *, .markdown li > * + * { margin-top: 10px; }
+.markdown :is(h3, h4, h5, h6) { margin: 18px 0 8px; line-height: 1.35; letter-spacing: normal; }
+.markdown > :first-child { margin-top: 0; }
+.markdown h3 { font-size: 1.15rem; }
+.markdown h4 { font-size: 1.04rem; }
+.markdown :is(h5, h6) { font-size: .94rem; }
+.markdown :is(ul, ol) { padding-left: 24px; }
+.markdown li + li { margin-top: 4px; }
+.markdown li > :is(ul, ol) { margin-block: 4px; }
+.markdown blockquote { margin-inline: 0; padding-left: 12px; border-left: 2px solid var(--line); color: var(--muted); }
+.markdown code { background: var(--raised); border-radius: 4px; padding: 2px 4px; color: var(--text); }
+.markdown pre { max-width: 100%; overflow-x: auto; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; white-space: pre; }
+.markdown pre code { padding: 0; background: none; overflow-wrap: normal; }
+.markdown-table { max-width: 100%; overflow-x: auto; }
+.markdown-table:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.markdown table { min-width: 24rem; }
+.markdown th { color: var(--text); background: var(--raised); }
+.markdown :is(td, th) { font-size: .9rem; }
+.markdown [align="center"] { text-align: center; }
+.markdown [align="right"] { text-align: right; }
+.markdown hr { border: 0; border-top: 1px solid var(--line); }
+.markdown input[type="checkbox"] { width: auto; display: inline; margin-right: 6px; accent-color: var(--accent); }
 .citation { background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; font: .74rem var(--mono); color: var(--accent); }
 .citation:hover { border-color: var(--accent); }
 .sources { display: grid; gap: 6px; }
@@ -251,6 +274,14 @@ tr[data-level="WARN"] .trace-code { color: var(--yellow); }
   .node-card[data-status="RUNNING"], .graph-edges .transferring { animation: none; }
 }
 .run-controls { margin: 0 0 12px; }
+.execution-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-block: 16px; }
+.execution-settings p { margin: 0; font-size: .85rem; }
+.agent-setting { display: flex; align-items: center; gap: 12px; font-size: .9rem; }
+.agent-setting select { width: 72px; min-height: 40px; }
+#agent-limit-message { flex-basis: 100%; }
+#agent-limit-message:empty { display: none; }
+#run-state-hint { flex-basis: 100%; margin: 0; font-size: .85rem; }
+.badge.status-pausing, .badge.status-paused { color: var(--yellow); }
 #run-metrics { color: var(--muted); }
 #run-progress { width: 100px; accent-color: var(--accent); }
 .report-tools, .source-lookup { display: grid; gap: 10px; margin-top: 16px; }
@@ -291,6 +322,10 @@ tr[data-level="WARN"] .trace-code { color: var(--yellow); }
   #run-result { background: white; border: none; color: black; }
   #run-result details { border-color: #ccc; background: white; color: black; }
   #run-result details::details-content { content-visibility: visible; height: auto; }
+  .markdown { --bg: white; --raised: #f2f2f2; --line: #ccc; --text: black; --muted: #333; --accent: black; }
+  .markdown pre, .markdown pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .markdown-table { overflow: visible; }
+  .markdown table { min-width: 0; table-layout: fixed; }
 }
 .graph-history { border: 0; padding: 0; }
 #editor-screen .workspace-head { margin-bottom: 16px; }

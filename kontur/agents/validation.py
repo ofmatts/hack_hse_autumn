@@ -116,9 +116,18 @@ class OutputValidator:
         known = {source.id for source in sources}
         claims = tuple(
             self._claim(item, known, max_chars)
-            for item in array(data["claims"], minimum=1, maximum=1024)
+            for item in array(data["claims"], maximum=1024)
         )
         gaps = [_prose(value, max_chars) for value in array(data["gaps"], maximum=64)]
+        if not claims:
+            if not gaps:
+                invalid("/claims")
+            # An explicit lack of permitted evidence is a research limitation,
+            # not a reason to manufacture a fact merely to satisfy the schema.
+            output = "## Research limitations\n\n" + "\n".join(f"- {_inline(gap)}" for gap in gaps)
+            if len(output) > max_chars:
+                raise DomainError("OUTPUT_LIMIT", "Research limitations exceed the limit")
+            return Report(output, (), tuple(gaps), ())
         body = [f"{_inline(claim.text)} {_citations(claim.source_ids)}" for claim in claims]
         return self._finish(body, claims, gaps, sources, groups, max_chars)
 

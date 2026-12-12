@@ -8,6 +8,7 @@ from kontur.agents import build_research_agents
 from kontur.application.dispatcher import Dispatcher
 from kontur.application.plans import PlanService
 from kontur.application.runs import RunService
+from kontur.engine.control import ConcurrencyLimit
 from kontur.engine.scheduler import Scheduler
 from kontur.integrations.gateway import ToolGateway
 from kontur.integrations.mcp import McpClient
@@ -22,9 +23,10 @@ from .settings import Settings
 async def application(settings: Settings):
     store = PostgresStore(settings.database_url)
     tracer = PgTracer(dsn_connector(settings.database_url))
+    limiter = ConcurrencyLimit(settings.max_parallel)
     engine = Scheduler(
         tracer=tracer,
-        semaphore=asyncio.Semaphore(settings.max_parallel),
+        semaphore=limiter,
         node_timeout=240,
     )
 
@@ -33,6 +35,7 @@ async def application(settings: Settings):
         aclosing(McpClient(settings.tool_env)) as client,
     ):
         await store.migrate()
+        await limiter.resize(await store.get_parallel(settings.max_parallel))
         await store.recover()
         tools = ToolGateway(store, client, tracer, settings.mode)
         await tools.available()
@@ -70,6 +73,7 @@ async def application(settings: Settings):
                 settings.mode,
                 settings.operator_id,
                 asyncio.Event(),
+                limiter=limiter,
             )
             dispatcher = Dispatcher(runs, check_lock, tools.release_run)
             app = create_app(plans, runs, settings.max_parallel)

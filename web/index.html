@@ -50,6 +50,19 @@
     </div>
     <p id="demo-label" class="message warning" hidden>Автономная демонстрация · вымышленные материалы и время выполнения</p>
     <p id="app-loading" class="message" role="status">Подключаемся к оркестратору…</p>
+    <div id="execution-settings" class="execution-settings" hidden>
+      <div class="agent-setting">
+        <label for="agent-limit">Одновременно агентов</label>
+        <select id="agent-limit" aria-describedby="agent-limit-help">
+          <option value="1">1</option><option value="2">2</option>
+          <option value="3">3</option><option value="4">4</option>
+          <option value="5">5</option><option value="6">6</option>
+          <option value="7">7</option><option value="8">8</option>
+        </select>
+      </div>
+      <p id="agent-limit-help" class="muted">Общий лимит для всех исследований. Уже начатые этапы завершатся.</p>
+      <p id="agent-limit-message" role="status"></p>
+    </div>
 
     <section id="create-screen" class="entry" hidden>
       <div class="entry-copy">
@@ -101,7 +114,7 @@
         <div class="workspace-heading">
           <p class="eyebrow">Подготовка</p>
           <h1 id="editor-title" tabindex="-1">План исследования</h1>
-          <p id="editor-goal" class="workspace-goal"></p>
+          <div id="editor-goal" class="workspace-goal"></div>
         </div>
         <div class="workspace-meta">
           <span id="editor-mode" class="mode"></span>
@@ -153,7 +166,7 @@
         <div class="workspace-heading">
           <p class="eyebrow">Исполнение</p>
           <h1 id="monitor-title" tabindex="-1">Ход исследования</h1>
-          <p id="monitor-goal" class="workspace-goal"></p>
+          <div id="monitor-goal" class="workspace-goal"></div>
         </div>
         <div class="workspace-meta">
           <span id="monitor-mode" class="mode"></span>
@@ -178,7 +191,10 @@
         <progress id="run-progress" max="1" value="0" aria-label="Завершённые узлы"></progress>
         <button id="notify-run" class="button small" type="button" hidden>Уведомить о завершении</button>
         <button id="stop-run" class="button small" type="button" hidden>Остановить исследование</button>
+        <button id="resume-run" class="button primary small" type="button" hidden>Продолжить</button>
+        <button id="restart-run" class="button small" type="button" hidden>Запустить с начала</button>
         <button id="retry-branch" class="button small" type="button" hidden>Повторить упавшие ветви</button>
+        <p id="run-state-hint" class="muted" role="status" hidden></p>
         <p id="run-action-message" role="status"></p>
       </div>
       <div id="run-view">

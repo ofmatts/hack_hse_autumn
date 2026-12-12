@@ -17,7 +17,10 @@ from kontur.contracts import (
     Worker,
 )
 
+from .control import ConcurrencyLimit, ExecutionPaused, agent_slot
 from .validation import GraphValidator
+
+_PAUSED = object()
 
 # Only declared agent failures are contained. Storage errors, programming errors
 # and cancellation escape to the owner of the run and its recovery mechanism.
@@ -54,7 +57,7 @@ class Scheduler:
         self,
         *,
         tracer: Tracer,
-        semaphore: asyncio.Semaphore,
+        semaphore: asyncio.Semaphore | ConcurrencyLimit,
         validator: GraphValidator | None = None,
         node_timeout: float = 90,
     ):
@@ -74,28 +77,42 @@ class Scheduler:
         worker: Worker,
         update: OnStep,
         ctx: Context,
+        *,
+        initial_steps: tuple[Step, ...] = (),
+        pause: asyncio.Event | None = None,
     ) -> Report | None:
         checked = self.check(graph, for_run=True)
         nodes = {node.id: node for node in graph.nodes}
         tasks: dict[str, asyncio.Task[Report | None]] = {}
         origin = time.monotonic()
+        saved = {step.node_id: step for step in initial_steps}
+        offset = max((step.finished_ms or 0 for step in initial_steps), default=0)
 
         def elapsed() -> int:
-            return int((time.monotonic() - origin) * 1000)
+            return offset + int((time.monotonic() - origin) * 1000)
 
         async def execute_node(node_id: str) -> Report | None:
             node = nodes[node_id]
+            previous = saved.get(node_id)
+            if previous is not None and previous.status != "PENDING":
+                if previous.status == "RUNNING":
+                    raise RuntimeError("Cannot resume an unfinished active worker")
+                return previous.report if previous.status == "SUCCEEDED" else None
             parent_results = []
             for parent in node.depends_on:
                 parent_results.append((parent, await tasks[parent]))
             parents = tuple(parent_results)
+            if any(report is _PAUSED for _, report in parents):
+                return _PAUSED
             async with self.tracer.span("agent", ctx, node_id=node.id) as child:
                 if any(report is None for _, report in parents):
                     await update(Step(node.id, "SKIPPED", error_code="UPSTREAM_FAILED"), child)
                     return None
 
                 ready_at = time.monotonic()
-                async with self.semaphore:
+                async with agent_slot(self.semaphore, pause) as admitted:
+                    if not admitted:
+                        return _PAUSED
                     await self.tracer.event(
                         child,
                         "agent.ready",
@@ -147,4 +164,6 @@ class Scheduler:
         async with asyncio.TaskGroup() as group:
             for node_id in checked.order:
                 tasks[node_id] = group.create_task(execute_node(node_id), name=f"agent:{node_id}")
+        if any(task.result() is _PAUSED for task in tasks.values()):
+            raise ExecutionPaused
         return tasks[checked.sink].result()

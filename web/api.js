@@ -30,6 +30,7 @@ const runPath = id => `/runs/${encodeURIComponent(id)}`;
 
 const serverApi = {
   config: () => request("/config"),
+  configure: max_parallel => request("/config", { method: "PATCH", json: { max_parallel } }),
   create: (goal, options = {}) => request("/plans", { method: "POST", json: { goal, ...options }, timeout: 55000 }),
   plan: id => request(planPath(id)),
   plans: before => request(before ? `/plans?before=${encodeURIComponent(before)}` : "/plans"),
@@ -47,6 +48,9 @@ export function runOperations(config) {
   if (demoMode) return demoApi;
   const features = new Set(config?.run_features ?? []);
   return {
+    pause: features.has("pause") ? id => request(`${runPath(id)}/pause`, { method: "POST" }) : null,
+    resume: features.has("resume") ? id => request(`${runPath(id)}/resume`, { method: "POST" }) : null,
+    restart: features.has("restart") ? id => request(`${runPath(id)}/restart`, { method: "POST" }) : null,
     stop: features.has("stop") ? id => request(`${runPath(id)}/stop`, { method: "POST" }) : null,
     retry: features.has("retry") ? id => request(`${runPath(id)}/retry`, { method: "POST" }) : null,
     question: features.has("questions") ? (id, question, signal) =>

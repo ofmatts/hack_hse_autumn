@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from asyncio import Event
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
@@ -11,7 +12,7 @@ if TYPE_CHECKING:
     from .research import ResearchRequest
 
 Mode = Literal["live", "demo"]
-RunState = Literal["QUEUED", "RUNNING", "SUCCEEDED", "FAILED"]
+RunState = Literal["QUEUED", "RUNNING", "PAUSING", "PAUSED", "SUCCEEDED", "FAILED", "CANCELLED"]
 StepState = Literal["PENDING", "RUNNING", "SUCCEEDED", "FAILED", "SKIPPED"]
 Scalar = str | int | float | bool | None
 
@@ -192,7 +193,8 @@ OnStep = Callable[[Step, Context], Awaitable[None]]
 class Engine(Protocol):
     def check(self, graph: Graph, *, for_run: bool) -> Check: ...
     async def execute(
-        self, graph: Graph, worker: Worker, update: OnStep, ctx: Context
+        self, graph: Graph, worker: Worker, update: OnStep, ctx: Context,
+        *, initial_steps: tuple[Step, ...] = (), pause: Event | None = None,
     ) -> Report | None: ...
 
 
@@ -223,3 +225,9 @@ class Store(Protocol):
     async def read(self, run_id: str) -> Run: ...
     async def events(self, run_id: str, after: int, limit: int) -> list[dict]: ...
     async def recover(self) -> int: ...
+    async def get_parallel(self, default: int) -> int: ...
+    async def set_parallel(self, limit: int) -> int: ...
+    async def pause(self, run_id: str) -> Run: ...
+    async def mark_paused(self, run_id: str) -> Run: ...
+    async def resume(self, run_id: str) -> Run: ...
+    async def restart(self, run_id: str, actor: str, trace_id: str) -> Run: ...

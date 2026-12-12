@@ -68,6 +68,17 @@ class ValidationTests(unittest.TestCase):
             self.validator.analysis(raw, sources=(second,), groups=[(second,)], max_chars=1000)
         self.assertEqual(caught.exception.code, "UNKNOWN_SOURCE")
 
+    def test_explicit_abstention_is_not_fabricated_evidence(self):
+        report = self.validator.analysis(json.dumps({"claims": [],
+            "gaps": ["No supplied source is permitted for this question."]}),
+            sources=(self.source,), groups=[(self.source,)], max_chars=5000)
+        self.assertEqual(report.claims, ())
+        self.assertEqual(report.sources, ())
+        self.assertIn("Research limitations", report.text)
+        with self.assertRaises(DomainError):
+            self.validator.analysis('{"claims":[],"gaps":[]}',
+                sources=(self.source,),groups=[(self.source,)],max_chars=5000)
+
     def test_narrative_has_sections_tables_and_structured_claims(self):
         data = {
             "title": "Comparison",
