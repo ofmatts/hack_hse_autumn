@@ -1,0 +1,1 @@
+suite,case_id,repeat,utc,model,template_version,parameters,fixture_sha256,trace_id,format_ok,parallel_ok,topics_ok,topics_total,refs_valid,refs_total,facts_supported,facts_total,contradiction_ok,extra_actions,critical_error,reviewer,relevance_0_2,limitations_0_2,utility_0_2,duration_ms,input_tokens,output_tokens,status,comment

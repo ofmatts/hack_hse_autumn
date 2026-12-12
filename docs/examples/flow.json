@@ -1,0 +1,306 @@
+{
+  "config": {
+    "mode": "demo",
+    "max_parallel": 3,
+    "tools": [
+      "web.search",
+      "arxiv.search"
+    ]
+  },
+  "create": {
+    "goal": "Исследуй вымышленный велопрокат «Лист» в городе N. Сравни спрос и конкурентов за июнь."
+  },
+  "draft": {
+    "id": "d240526f-d84d-5a3c-8908-e8f7333e4b1a",
+    "version": 1,
+    "goal": "Исследуй вымышленный велопрокат «Лист» в городе N. Сравни спрос и конкурентов за июнь.",
+    "nodes": [
+      {
+        "id": "demand",
+        "role": "Спрос",
+        "instruction": "Оцени число поездок в июне.",
+        "depends_on": [],
+        "calls": [
+          {
+            "tool": "web.search",
+            "query": "Лист город N поездки июнь"
+          }
+        ]
+      },
+      {
+        "id": "competition",
+        "role": "Конкуренты",
+        "instruction": "Сравни цены альтернативных операторов.",
+        "depends_on": [],
+        "calls": [
+          {
+            "tool": "web.search",
+            "query": "город N тарифы конкурентов июнь"
+          }
+        ]
+      },
+      {
+        "id": "synthesis",
+        "role": "Синтез",
+        "instruction": "Сопоставь данные, укажи, чего не хватает для решения.",
+        "depends_on": [
+          "demand",
+          "competition"
+        ],
+        "calls": []
+      }
+    ],
+    "status": "DRAFT",
+    "parallel_research": true,
+    "planning_trace_id": "2f0e9ccf-9f24-5492-9bd3-185997f6e39b",
+    "mode": "demo",
+    "run_id": null
+  },
+  "edit": {
+    "version": 1,
+    "nodes": [
+      {
+        "id": "demand",
+        "role": "Спрос",
+        "instruction": "Оцени число поездок в июне, не экстраполируй на год.",
+        "depends_on": [],
+        "calls": [
+          {
+            "tool": "web.search",
+            "query": "Лист город N поездки июнь"
+          }
+        ]
+      },
+      {
+        "id": "competition",
+        "role": "Конкуренты",
+        "instruction": "Сравни цены альтернативных операторов.",
+        "depends_on": [],
+        "calls": [
+          {
+            "tool": "web.search",
+            "query": "город N тарифы конкурентов июнь"
+          }
+        ]
+      },
+      {
+        "id": "synthesis",
+        "role": "Синтез",
+        "instruction": "Сопоставь данные, укажи, чего не хватает для решения.",
+        "depends_on": [
+          "demand",
+          "competition"
+        ],
+        "calls": []
+      }
+    ]
+  },
+  "saved": {
+    "id": "d240526f-d84d-5a3c-8908-e8f7333e4b1a",
+    "version": 2,
+    "goal": "Исследуй вымышленный велопрокат «Лист» в городе N. Сравни спрос и конкурентов за июнь.",
+    "nodes": [
+      {
+        "id": "demand",
+        "role": "Спрос",
+        "instruction": "Оцени число поездок в июне, не экстраполируй на год.",
+        "depends_on": [],
+        "calls": [
+          {
+            "tool": "web.search",
+            "query": "Лист город N поездки июнь"
+          }
+        ]
+      },
+      {
+        "id": "competition",
+        "role": "Конкуренты",
+        "instruction": "Сравни цены альтернативных операторов.",
+        "depends_on": [],
+        "calls": [
+          {
+            "tool": "web.search",
+            "query": "город N тарифы конкурентов июнь"
+          }
+        ]
+      },
+      {
+        "id": "synthesis",
+        "role": "Синтез",
+        "instruction": "Сопоставь данные, укажи, чего не хватает для решения.",
+        "depends_on": [
+          "demand",
+          "competition"
+        ],
+        "calls": []
+      }
+    ],
+    "status": "DRAFT",
+    "parallel_research": true,
+    "planning_trace_id": "2f0e9ccf-9f24-5492-9bd3-185997f6e39b",
+    "mode": "demo",
+    "run_id": null
+  },
+  "approve": {
+    "version": 2
+  },
+  "approved": {
+    "id": "d240526f-d84d-5a3c-8908-e8f7333e4b1a",
+    "version": 2,
+    "goal": "Исследуй вымышленный велопрокат «Лист» в городе N. Сравни спрос и конкурентов за июнь.",
+    "nodes": [
+      {
+        "id": "demand",
+        "role": "Спрос",
+        "instruction": "Оцени число поездок в июне, не экстраполируй на год.",
+        "depends_on": [],
+        "calls": [
+          {
+            "tool": "web.search",
+            "query": "Лист город N поездки июнь"
+          }
+        ]
+      },
+      {
+        "id": "competition",
+        "role": "Конкуренты",
+        "instruction": "Сравни цены альтернативных операторов.",
+        "depends_on": [],
+        "calls": [
+          {
+            "tool": "web.search",
+            "query": "город N тарифы конкурентов июнь"
+          }
+        ]
+      },
+      {
+        "id": "synthesis",
+        "role": "Синтез",
+        "instruction": "Сопоставь данные, укажи, чего не хватает для решения.",
+        "depends_on": [
+          "demand",
+          "competition"
+        ],
+        "calls": []
+      }
+    ],
+    "status": "APPROVED",
+    "parallel_research": true,
+    "planning_trace_id": "2f0e9ccf-9f24-5492-9bd3-185997f6e39b",
+    "mode": "demo",
+    "run_id": "3cff03a1-ee9c-51fb-a67c-8f9d900a0256"
+  },
+  "queued": {
+    "id": "3cff03a1-ee9c-51fb-a67c-8f9d900a0256",
+    "plan_id": "d240526f-d84d-5a3c-8908-e8f7333e4b1a",
+    "version": 2,
+    "trace_id": "534ae82f-3628-59ca-9919-55d2d5071714",
+    "status": "QUEUED",
+    "steps": {
+      "demand": {
+        "status": "PENDING",
+        "output": "",
+        "error_code": null,
+        "started_ms": null,
+        "finished_ms": null,
+        "sources": []
+      },
+      "competition": {
+        "status": "PENDING",
+        "output": "",
+        "error_code": null,
+        "started_ms": null,
+        "finished_ms": null,
+        "sources": []
+      },
+      "synthesis": {
+        "status": "PENDING",
+        "output": "",
+        "error_code": null,
+        "started_ms": null,
+        "finished_ms": null,
+        "sources": []
+      }
+    },
+    "result": null,
+    "peak_parallel": 0,
+    "error_code": null
+  },
+  "completed": {
+    "id": "3cff03a1-ee9c-51fb-a67c-8f9d900a0256",
+    "plan_id": "d240526f-d84d-5a3c-8908-e8f7333e4b1a",
+    "version": 2,
+    "trace_id": "534ae82f-3628-59ca-9919-55d2d5071714",
+    "status": "SUCCEEDED",
+    "steps": {
+      "demand": {
+        "status": "SUCCEEDED",
+        "output": "У «Листа» за июнь зарегистрировано 1200 поездок. [S-5deda32b5f2143b0]",
+        "error_code": null,
+        "started_ms": 5,
+        "finished_ms": 604,
+        "sources": [
+          {
+            "id": "S-5deda32b5f2143b0",
+            "url": "https://example.org/demo/demand",
+            "title": "Вымышленная сводка оператора",
+            "excerpt": "В июне в городе N оператор «Лист» зарегистрировал 1200 поездок.",
+            "kind": "web.search",
+            "locator": "https://example.org/demo/demand"
+          }
+        ]
+      },
+      "competition": {
+        "status": "SUCCEEDED",
+        "output": "Час у «Клёна» в июне стоил 90 рублей. [S-cbb2e2fa509b7374]",
+        "error_code": null,
+        "started_ms": 7,
+        "finished_ms": 820,
+        "sources": [
+          {
+            "id": "S-cbb2e2fa509b7374",
+            "url": "https://example.org/demo/competitors",
+            "title": "Учебный тарифный лист",
+            "excerpt": "В июне оператор «Клён» в городе N предлагал прокат по 90 рублей за час.",
+            "kind": "web.search",
+            "locator": "https://example.org/demo/competitors"
+          }
+        ]
+      },
+      "synthesis": {
+        "status": "SUCCEEDED",
+        "output": "У «Листа» за июнь зарегистрировано 1200 поездок. [S-5deda32b5f2143b0]\nЧас у «Клёна» в июне стоил 90 рублей. [S-cbb2e2fa509b7374]\nДля решения о запуске не хватает затрат и данных о сезонности.",
+        "error_code": null,
+        "started_ms": 821,
+        "finished_ms": 1100,
+        "sources": [
+          {
+            "id": "S-5deda32b5f2143b0",
+            "url": "https://example.org/demo/demand",
+            "title": "Вымышленная сводка оператора",
+            "excerpt": "В июне в городе N оператор «Лист» зарегистрировал 1200 поездок.",
+            "kind": "web.search",
+            "locator": "https://example.org/demo/demand"
+          },
+          {
+            "id": "S-cbb2e2fa509b7374",
+            "url": "https://example.org/demo/competitors",
+            "title": "Учебный тарифный лист",
+            "excerpt": "В июне оператор «Клён» в городе N предлагал прокат по 90 рублей за час.",
+            "kind": "web.search",
+            "locator": "https://example.org/demo/competitors"
+          }
+        ]
+      }
+    },
+    "result": "У «Листа» за июнь зарегистрировано 1200 поездок. [S-5deda32b5f2143b0]\nЧас у «Клёна» в июне стоил 90 рублей. [S-cbb2e2fa509b7374]\nДля решения о запуске не хватает затрат и данных о сезонности.",
+    "peak_parallel": 2,
+    "error_code": null
+  },
+  "conflict": {
+    "code": "VERSION_CONFLICT",
+    "message": "План уже изменён. Загрузите текущую версию.",
+    "path": "/version",
+    "trace_id": null
+  }
+}

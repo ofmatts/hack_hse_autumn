@@ -1,0 +1,526 @@
+{
+  "session": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "initialize",
+      "params": {
+        "protocolVersion": "2025-11-25",
+        "capabilities": {},
+        "clientInfo": {
+          "name": "kontur",
+          "version": "1.0.0"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "protocolVersion": "2025-11-25",
+        "capabilities": {
+          "tools": {
+            "listChanged": false
+          }
+        },
+        "serverInfo": {
+          "name": "kontur-tools",
+          "version": "1.0.0"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "method": "notifications/initialized"
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "tools/list",
+      "params": {}
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+        "tools": [
+          {
+            "name": "web.search",
+            "description": "Поиск по открытым веб-источникам",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 400
+                }
+              },
+              "required": [
+                "query"
+              ],
+              "additionalProperties": false
+            },
+            "outputSchema": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "sources": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 3,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^S-[a-f0-9]{16}$"
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 180
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uri",
+                                "pattern": "^https?://",
+                                "maxLength": 2048
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1200
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "web.search",
+                              "arxiv.search",
+                              "pdf.read"
+                            ]
+                          },
+                          "locator": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2048
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "url",
+                          "excerpt",
+                          "kind",
+                          "locator"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sources"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "pattern": "^[A-Z_]{1,64}$"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          {
+            "name": "arxiv.search",
+            "description": "Поиск аннотаций arXiv",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 400
+                }
+              },
+              "required": [
+                "query"
+              ],
+              "additionalProperties": false
+            },
+            "outputSchema": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "sources": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 3,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^S-[a-f0-9]{16}$"
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 180
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uri",
+                                "pattern": "^https?://",
+                                "maxLength": 2048
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1200
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "web.search",
+                              "arxiv.search",
+                              "pdf.read"
+                            ]
+                          },
+                          "locator": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2048
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "url",
+                          "excerpt",
+                          "kind",
+                          "locator"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sources"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "pattern": "^[A-Z_]{1,64}$"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          {
+            "name": "pdf.read",
+            "description": "Извлечение текста с выбранных страниц PDF",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "document_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "pages": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000
+                  },
+                  "maxItems": 3,
+                  "minItems": 1,
+                  "uniqueItems": true
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "bytes_base64": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "minLength": 1,
+                  "maxLength": 11184812
+                }
+              },
+              "required": [
+                "document_id",
+                "pages",
+                "sha256",
+                "bytes_base64"
+              ],
+              "additionalProperties": false
+            },
+            "outputSchema": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "sources": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 3,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^S-[a-f0-9]{16}$"
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 180
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uri",
+                                "pattern": "^https?://",
+                                "maxLength": 2048
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1200
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "web.search",
+                              "arxiv.search",
+                              "pdf.read"
+                            ]
+                          },
+                          "locator": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2048
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "url",
+                          "excerpt",
+                          "kind",
+                          "locator"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sources"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "pattern": "^[A-Z_]{1,64}$"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "tools/call",
+      "params": {
+        "name": "web.search",
+        "arguments": {
+          "query": "Лист город N поездки июнь"
+        },
+        "_meta": {
+          "kontur.local/trace": {
+            "call_id": "6e526928-db57-5186-a91f-9ac3957d0253",
+            "trace_id": "534ae82f-3628-59ca-9919-55d2d5071714",
+            "span_id": "a3db8a67-ab5f-58cd-acc8-ae27a0475f57",
+            "run_id": "3cff03a1-ee9c-51fb-a67c-8f9d900a0256",
+            "node_id": "demand",
+            "call_index": 0
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sources\": [{\"id\": \"S-5deda32b5f2143b0\", \"url\": \"https://example.org/demo/demand\", \"title\": \"Вымышленная сводка оператора\", \"excerpt\": \"В июне в городе N оператор «Лист» зарегистрировал 1200 поездок.\", \"kind\": \"web.search\", \"locator\": \"https://example.org/demo/demand\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "sources": [
+            {
+              "id": "S-5deda32b5f2143b0",
+              "url": "https://example.org/demo/demand",
+              "title": "Вымышленная сводка оператора",
+              "excerpt": "В июне в городе N оператор «Лист» зарегистрировал 1200 поездок.",
+              "kind": "web.search",
+              "locator": "https://example.org/demo/demand"
+            }
+          ]
+        },
+        "isError": false
+      }
+    }
+  ],
+  "failure": [
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "tools/call",
+      "params": {
+        "name": "web.search",
+        "arguments": {
+          "query": "город N тарифы конкурентов июнь"
+        },
+        "_meta": {
+          "kontur.local/trace": {
+            "call_id": "f9116098-9119-53de-81c4-859be2501d41",
+            "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+            "span_id": "9d5d20bc-1881-51c2-b52a-65bd21c64682",
+            "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+            "node_id": "competition",
+            "call_index": 0
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"code\": \"TOOL_TIMEOUT\"}"
+          }
+        ],
+        "structuredContent": {
+          "code": "TOOL_TIMEOUT"
+        },
+        "isError": true
+      }
+    }
+  ],
+  "pdf_call": {
+    "tool": "pdf.read",
+    "document_id": "ecd343c6-42df-5514-aa48-9dd5a4bf16b4",
+    "pages": [
+      2
+    ]
+  },
+  "pdf_source": {
+    "id": "S-beb3fe60a7a99a5d",
+    "kind": "pdf.read",
+    "locator": "pdf:ecd343c6-42df-5514-aa48-9dd5a4bf16b4:p2",
+    "url": null,
+    "title": "Документ, стр. 2",
+    "excerpt": "Учебный пример текста со второй страницы."
+  },
+  "arxiv_call": {
+    "tool": "arxiv.search",
+    "query": "all:retrieval"
+  },
+  "arxiv_source": {
+    "id": "S-fb2967fb9fa0976e",
+    "kind": "arxiv.search",
+    "locator": "arxiv:0000.00000v1",
+    "url": "https://arxiv.org/abs/0000.00000v1",
+    "title": "Учебная статья, синтетический ID",
+    "excerpt": "Вымышленная аннотация для проверки передачи версии."
+  },
+  "cancel": [
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "tools/call",
+      "params": {
+        "name": "web.search",
+        "arguments": {
+          "query": "Лист город N поездки июнь"
+        },
+        "_meta": {
+          "kontur.local/trace": {
+            "call_id": "6e526928-db57-5186-a91f-9ac3957d0253",
+            "trace_id": "534ae82f-3628-59ca-9919-55d2d5071714",
+            "span_id": "a3db8a67-ab5f-58cd-acc8-ae27a0475f57",
+            "run_id": "3cff03a1-ee9c-51fb-a67c-8f9d900a0256",
+            "node_id": "demand",
+            "call_index": 0
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "method": "notifications/cancelled",
+      "params": {
+        "requestId": 5,
+        "reason": "TOOL_TIMEOUT"
+      }
+    }
+  ]
+}

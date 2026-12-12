@@ -1,0 +1,345 @@
+{
+  "run": {
+    "id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+    "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+    "version": 2,
+    "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+    "status": "FAILED",
+    "steps": {
+      "demand": {
+        "status": "SUCCEEDED",
+        "output": "У «Листа» за июнь зарегистрировано 1200 поездок. [S-5deda32b5f2143b0]",
+        "error_code": null,
+        "started_ms": 5,
+        "finished_ms": 604,
+        "sources": [
+          {
+            "id": "S-5deda32b5f2143b0",
+            "url": "https://example.org/demo/demand",
+            "title": "Вымышленная сводка оператора",
+            "excerpt": "В июне в городе N оператор «Лист» зарегистрировал 1200 поездок.",
+            "kind": "web.search",
+            "locator": "https://example.org/demo/demand"
+          }
+        ]
+      },
+      "competition": {
+        "status": "FAILED",
+        "output": "",
+        "error_code": "TOOL_TIMEOUT",
+        "started_ms": 7,
+        "finished_ms": 820,
+        "sources": []
+      },
+      "synthesis": {
+        "status": "SKIPPED",
+        "output": "",
+        "error_code": "UPSTREAM_FAILED",
+        "started_ms": null,
+        "finished_ms": null,
+        "sources": []
+      }
+    },
+    "result": null,
+    "peak_parallel": 2,
+    "error_code": "BRANCH_FAILED"
+  },
+  "page": {
+    "events": [
+      {
+        "at": "2026-12-12T08:59:59.990Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "15850279-e800-594c-aad6-ea41de5bed67",
+        "parent_span_id": null,
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": null,
+        "attempt": 1,
+        "name": "run.approved",
+        "level": "INFO",
+        "fields": {
+          "version": 2
+        },
+        "seq": 501
+      },
+      {
+        "at": "2026-12-12T09:00:00.000Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "15850279-e800-594c-aad6-ea41de5bed67",
+        "parent_span_id": null,
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": null,
+        "attempt": 1,
+        "name": "run.started",
+        "level": "INFO",
+        "fields": {},
+        "seq": 502
+      },
+      {
+        "at": "2026-12-12T09:00:00.005Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "6ea74214-84c4-5a1a-8d66-bff0ad0b62a8",
+        "parent_span_id": "15850279-e800-594c-aad6-ea41de5bed67",
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": "demand",
+        "attempt": 1,
+        "name": "agent.ready",
+        "level": "INFO",
+        "fields": {
+          "wait_ms": 0
+        },
+        "seq": 503
+      },
+      {
+        "at": "2026-12-12T09:00:00.005Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "6ea74214-84c4-5a1a-8d66-bff0ad0b62a8",
+        "parent_span_id": "15850279-e800-594c-aad6-ea41de5bed67",
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": "demand",
+        "attempt": 1,
+        "name": "agent.started",
+        "level": "INFO",
+        "fields": {},
+        "seq": 504
+      },
+      {
+        "at": "2026-12-12T09:00:00.007Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "8f0b535e-8c34-5507-b3c0-d2cddcd298b8",
+        "parent_span_id": "6ea74214-84c4-5a1a-8d66-bff0ad0b62a8",
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": "demand",
+        "attempt": 1,
+        "name": "tool.started",
+        "level": "INFO",
+        "fields": {
+          "provider": "fixture",
+          "tool": "web.search",
+          "tool_version": "1",
+          "call_id": "2e45e24d-6c98-5fc4-965b-7b7943e2d055",
+          "call_index": 0
+        },
+        "seq": 505
+      },
+      {
+        "at": "2026-12-12T09:00:00.007Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "02b791a7-4030-5dea-88e3-fd0b0b971463",
+        "parent_span_id": "15850279-e800-594c-aad6-ea41de5bed67",
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": "competition",
+        "attempt": 1,
+        "name": "agent.ready",
+        "level": "INFO",
+        "fields": {
+          "wait_ms": 0
+        },
+        "seq": 506
+      },
+      {
+        "at": "2026-12-12T09:00:00.007Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "02b791a7-4030-5dea-88e3-fd0b0b971463",
+        "parent_span_id": "15850279-e800-594c-aad6-ea41de5bed67",
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": "competition",
+        "attempt": 1,
+        "name": "agent.started",
+        "level": "INFO",
+        "fields": {},
+        "seq": 507
+      },
+      {
+        "at": "2026-12-12T09:00:00.009Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "9d5d20bc-1881-51c2-b52a-65bd21c64682",
+        "parent_span_id": "02b791a7-4030-5dea-88e3-fd0b0b971463",
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": "competition",
+        "attempt": 1,
+        "name": "tool.started",
+        "level": "INFO",
+        "fields": {
+          "provider": "fixture",
+          "tool": "web.search",
+          "tool_version": "1",
+          "call_id": "f9116098-9119-53de-81c4-859be2501d41",
+          "call_index": 0
+        },
+        "seq": 508
+      },
+      {
+        "at": "2026-12-12T09:00:00.127Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "8f0b535e-8c34-5507-b3c0-d2cddcd298b8",
+        "parent_span_id": "6ea74214-84c4-5a1a-8d66-bff0ad0b62a8",
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": "demand",
+        "attempt": 1,
+        "name": "tool.finished",
+        "level": "INFO",
+        "fields": {
+          "duration_ms": 120,
+          "source_count": 1,
+          "tool": "web.search",
+          "tool_version": "1",
+          "call_id": "2e45e24d-6c98-5fc4-965b-7b7943e2d055",
+          "call_index": 0
+        },
+        "seq": 509
+      },
+      {
+        "at": "2026-12-12T09:00:00.129Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "52460803-d56e-54e7-a9a6-97ed7fcdaa9b",
+        "parent_span_id": "6ea74214-84c4-5a1a-8d66-bff0ad0b62a8",
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": "demand",
+        "attempt": 1,
+        "name": "model.started",
+        "level": "INFO",
+        "fields": {
+          "model": "fixture-v1",
+          "provider": "fixture",
+          "template": "researcher",
+          "template_version": "v1",
+          "input_chars": 500
+        },
+        "seq": 510
+      },
+      {
+        "at": "2026-12-12T09:00:00.602Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "52460803-d56e-54e7-a9a6-97ed7fcdaa9b",
+        "parent_span_id": "6ea74214-84c4-5a1a-8d66-bff0ad0b62a8",
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": "demand",
+        "attempt": 1,
+        "name": "model.finished",
+        "level": "INFO",
+        "fields": {
+          "duration_ms": 473,
+          "output_chars": 160
+        },
+        "seq": 511
+      },
+      {
+        "at": "2026-12-12T09:00:00.603Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "6ea74214-84c4-5a1a-8d66-bff0ad0b62a8",
+        "parent_span_id": "15850279-e800-594c-aad6-ea41de5bed67",
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": "demand",
+        "attempt": 1,
+        "name": "validation.passed",
+        "level": "INFO",
+        "fields": {
+          "stage": "citations",
+          "source_count": 1
+        },
+        "seq": 512
+      },
+      {
+        "at": "2026-12-12T09:00:00.604Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "6ea74214-84c4-5a1a-8d66-bff0ad0b62a8",
+        "parent_span_id": "15850279-e800-594c-aad6-ea41de5bed67",
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": "demand",
+        "attempt": 1,
+        "name": "agent.finished",
+        "level": "INFO",
+        "fields": {
+          "duration_ms": 599
+        },
+        "seq": 513
+      },
+      {
+        "at": "2026-12-12T09:00:00.819Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "9d5d20bc-1881-51c2-b52a-65bd21c64682",
+        "parent_span_id": "02b791a7-4030-5dea-88e3-fd0b0b971463",
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": "competition",
+        "attempt": 1,
+        "name": "tool.failed",
+        "level": "ERROR",
+        "fields": {
+          "duration_ms": 810,
+          "tool": "web.search",
+          "tool_version": "1",
+          "call_id": "f9116098-9119-53de-81c4-859be2501d41",
+          "call_index": 0,
+          "error_code": "TOOL_TIMEOUT"
+        },
+        "seq": 514
+      },
+      {
+        "at": "2026-12-12T09:00:00.820Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "02b791a7-4030-5dea-88e3-fd0b0b971463",
+        "parent_span_id": "15850279-e800-594c-aad6-ea41de5bed67",
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": "competition",
+        "attempt": 1,
+        "name": "agent.failed",
+        "level": "ERROR",
+        "fields": {
+          "duration_ms": 813,
+          "error_code": "TOOL_TIMEOUT"
+        },
+        "seq": 515
+      },
+      {
+        "at": "2026-12-12T09:00:00.821Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "0b524ad2-f59d-5bb9-8032-b3317aa4aff6",
+        "parent_span_id": "15850279-e800-594c-aad6-ea41de5bed67",
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": "synthesis",
+        "attempt": 1,
+        "name": "agent.skipped",
+        "level": "WARN",
+        "fields": {
+          "error_code": "UPSTREAM_FAILED"
+        },
+        "seq": 516
+      },
+      {
+        "at": "2026-12-12T09:00:00.822Z",
+        "trace_id": "ff3bc36c-2c33-5f98-8262-0a0952536d26",
+        "span_id": "15850279-e800-594c-aad6-ea41de5bed67",
+        "parent_span_id": null,
+        "plan_id": "e6f34909-8dff-5a71-8f8a-e8f0ae88f8b2",
+        "run_id": "2dab11a0-4b09-5a0e-876b-34c694b0a476",
+        "node_id": null,
+        "attempt": 1,
+        "name": "run.failed",
+        "level": "ERROR",
+        "fields": {
+          "error_code": "BRANCH_FAILED",
+          "duration_ms": 822
+        },
+        "seq": 517
+      }
+    ],
+    "next_after": 517,
+    "has_more": false
+  }
+}
