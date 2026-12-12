@@ -42,6 +42,7 @@ NODE_FAILURES = frozenset(
         "TOOL_TIMEOUT",
         "TOOL_UNAVAILABLE",
         "TOOL_BAD_RESPONSE",
+        "TOOLS_UNAVAILABLE",
     }
 )
 

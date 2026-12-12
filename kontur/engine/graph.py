@@ -2,6 +2,7 @@
 
 import asyncio
 import math
+from contextlib import nullcontext
 from dataclasses import replace
 from uuid import uuid4
 
@@ -18,6 +19,7 @@ from kontur.contracts import (
 )
 from kontur.contracts import Graph as GraphPlan
 from kontur.contracts.research import (
+    ExecutionScope,
     LengthTarget,
     PreparedResearch,
     ResearchPlanner,
@@ -53,6 +55,7 @@ class _RunWorker:
             is_final=task.is_final,
             request=self.plan.request,
             target_report_chars=self.plan.target_report_chars,
+            excluded_sources=self.plan.excluded_sources,
         )
         self.active += 1
         self.peak_parallel = max(self.peak_parallel, self.active)
@@ -81,6 +84,7 @@ class Graph:
         max_prompt_chars: int = 128_000,
         planning_timeout: float = 45,
         planning_semaphore: asyncio.Semaphore | None = None,
+        execution_scope: ExecutionScope | None = None,
     ):
         if not _positive(max_report_chars) or not _positive(max_prompt_chars):
             raise ValueError("Report and prompt maxima must be positive integers")
@@ -97,6 +101,7 @@ class Graph:
         self.max_report_chars = max_report_chars
         self.max_prompt_chars = max_prompt_chars
         self.planning_timeout = planning_timeout
+        self.execution_scope = execution_scope
         self.planning_semaphore = (
             planning_semaphore if planning_semaphore is not None else asyncio.Semaphore(1)
         )
@@ -176,7 +181,16 @@ class Graph:
                 self.engine.check(graph, for_run=True)
             except DomainError as error:
                 raise DomainError("PLANNER_INVALID", "Invalid proposed graph", error.path) from None
-        return PreparedResearch(request, graph, target, plan_id, planning_trace_id)
+        plan = PreparedResearch(
+            request,
+            graph,
+            target,
+            plan_id,
+            planning_trace_id,
+            excluded_sources=proposal.excluded_sources,
+        )
+        self._validate_plan(plan, for_run=True)
+        return plan
 
     def _validate_plan(self, plan: PreparedResearch, *, for_run: bool) -> None:
         if not isinstance(plan, PreparedResearch) or not isinstance(plan.request, ResearchRequest):
@@ -203,6 +217,15 @@ class Graph:
             _invalid("Plan must preserve the requested target", "/plan/target_report_chars")
         if not _positive(plan.version):
             _invalid("Invalid plan version", "/plan/version")
+        if type(plan.excluded_sources) is not tuple or any(
+            not isinstance(item, str)
+            or not item.strip()
+            or item.casefold() not in request.query.casefold()
+            for item in plan.excluded_sources
+        ):
+            _invalid(
+                "Source exclusions must occur in the original prompt", "/plan/excluded_sources"
+            )
         self.engine.check(plan.graph, for_run=for_run)
 
     def revise(self, plan: PreparedResearch, nodes: tuple[Node, ...]) -> PreparedResearch:
@@ -236,7 +259,9 @@ class Graph:
             plan_id=plan.plan_id,
             run_id=run_id,
         ) as ctx:
-            report = await self.engine.execute(plan.graph, worker, record, ctx)
+            scope = self.execution_scope(plan, ctx) if self.execution_scope else nullcontext()
+            async with scope:
+                report = await self.engine.execute(plan.graph, worker, record, ctx)
         return ResearchResult(
             plan=plan,
             run_id=run_id,

@@ -2,7 +2,7 @@
 
 Оркестратор параллельного исследования. [Архитектура и контракты](docs/README.md).
 
-Реализован Core: проверка DAG, параллельный планировщик исполнения и Python API исследования. Реальные Agents, HTTP, хранилище и MCP требуют подключения реализаций смежных модулей. Команды проверки Core работают без БД, сети и ключей провайдеров после установки зависимостей.
+Реализованы Core и Agents: проверка и параллельное исполнение DAG, планировщик исследования, исследователь, синтезатор Markdown и OpenAI-совместимый адаптер модели. Для live нужны настроенный провайдер и предоставленные bootstrap реализации Gateway, PageReader и Tracer. HTTP, хранилище и MCP интегрируются отдельно. Модульные тесты и синтетический пример работают без БД, сети и ключей после установки зависимостей.
 
 ## Python API Core
 
@@ -24,6 +24,27 @@ if result.status == "SUCCEEDED":
 ```
 
 При сбое ветви результат содержит состояния и успешные отчёты соседних узлов, а `markdown` равен `None`. Настройки объёма, сохранность полного prompt и границы интеграции описаны в [контракте Core](docs/modules/engine/INTERFACE.md).
+
+## Подключение Agents
+
+Синхронная фабрика `kontur.agents.build_research_agents` возвращает пару для `Graph`:
+
+```python
+planner, worker = build_research_agents(
+    mode="live", tools=tools, pages=pages, tracer=tracer,
+    client=client, endpoint=completion_endpoint, model=model_name, api_key=api_key,
+)
+```
+
+`client` — переданный `httpx.AsyncClient`, endpoint — полный адрес Chat Completions. Адаптер не читает env и не закрывает общий клиент. `pages` реализует `PageReader` и возвращает полный текст только для разрешённых результатов поиска. Контракт подключения и задачи Вадима/Любы описаны в [интерфейсе Agents](docs/modules/agents/INTERFACE.md).
+
+Синтетический сквозной пример создаёт `.md` без внешних API и PostgreSQL:
+
+```console
+uv run --locked python examples/agents_demo.py --output report/demo/idx-2.md
+```
+
+Пример демонстрирует механику; это не результат оценки DeepResearch Bench II.
 
 ## Окружение
 

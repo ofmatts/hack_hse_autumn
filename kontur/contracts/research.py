@@ -1,9 +1,11 @@
 """Research-facing contracts, separate from the persisted graph DTO."""
 
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from .ports import Context, Graph, Node, Report, Step, Task
+from .ports import Context, Graph, Node, Report, Source, Step, Task, ToolCall
 
 LengthTarget = int | Literal["auto"]
 
@@ -21,6 +23,7 @@ class ResearchRequest:
 class ResearchProposal:
     nodes: tuple[Node, ...]
     target_report_chars: int
+    excluded_sources: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,12 +34,36 @@ class PreparedResearch:
     plan_id: str
     planning_trace_id: str
     version: int = 1
+    excluded_sources: tuple[str, ...] = ()
+
+
+ExecutionScope = Callable[[PreparedResearch, Context], AbstractAsyncContextManager[None]]
 
 
 @dataclass(frozen=True, slots=True)
 class ResearchTask(Task):
     request: ResearchRequest
     target_report_chars: int
+    excluded_sources: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class PageContent:
+    source: Source
+    text: str
+    complete: bool = True
+
+
+class PageReader(Protocol):
+    async def read(
+        self,
+        source: Source,
+        *,
+        origin: ToolCall,
+        call_index: int,
+        excluded_sources: tuple[str, ...],
+        ctx: Context,
+    ) -> PageContent: ...
 
 
 class ResearchPlanner(Protocol):
