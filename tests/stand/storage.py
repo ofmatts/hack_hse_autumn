@@ -23,6 +23,7 @@ class MemoryStore:
     def __init__(self):
         self.plans = {}
         self.runs = {}
+        self.revisions = {}
         self.log = []
         self.documents = {}
 
@@ -34,7 +35,32 @@ class MemoryStore:
     async def create(self, graph, mode, planning_trace_id):
         plan = Revision(str(uuid4()), 1, graph, mode, planning_trace_id, None)
         self.plans[plan.plan_id] = plan
+        self.revisions[plan.plan_id] = {plan.version: plan}
         return plan
+
+    async def list_plans(self, before, limit):
+        ids = list(reversed(self.plans))
+        if before is not None:
+            await self.current(before)
+            ids = ids[ids.index(before) + 1:]
+        return [self.plans[plan_id] for plan_id in ids[:limit]]
+
+    async def list_revisions(self, plan_id, before, limit):
+        await self.current(plan_id)
+        versions = reversed(self.revisions[plan_id])
+        return [
+            await self.get_revision(plan_id, version)
+            for version in versions if before is None or version < before
+        ][:limit]
+
+    async def get_revision(self, plan_id, version):
+        current = await self.current(plan_id)
+        if current.version == version:
+            return current
+        try:
+            return self.revisions[plan_id][version]
+        except KeyError:
+            raise DomainError("NOT_FOUND", "Unknown revision") from None
 
     async def draft(self, plan_id):
         plan = await self.current(plan_id)
@@ -46,6 +72,7 @@ class MemoryStore:
         plan = await self.draft(plan_id)
         check_version(plan, expected)
         self.plans[plan_id] = replace(plan, version=expected + 1, graph=graph)
+        self.revisions[plan_id][expected + 1] = self.plans[plan_id]
         return self.plans[plan_id]
 
     async def attach(self, plan_id, content):

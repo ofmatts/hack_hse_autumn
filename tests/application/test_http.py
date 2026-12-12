@@ -38,7 +38,7 @@ def api():
 
 def test_create_read_edit_without_execution(api):
     client, service = api
-    assert client.get("/api/config").json() == FLOW["config"]
+    assert client.get("/api/config").json() == {**FLOW["config"], "run_features": ["stream", "history"]}
     assert (
         validated(client.post("/api/plans", json=FLOW["create"]), 201, "PlanView") == FLOW["draft"]
     )

@@ -5,11 +5,12 @@ from contextlib import aclosing, asynccontextmanager
 from kontur.application.dispatcher import Dispatcher
 from kontur.application.plans import PlanService
 from kontur.application.runs import RunService
+from kontur.engine.scheduler import Scheduler
 from kontur.integrations.gateway import ToolGateway
 from kontur.integrations.mcp import McpClient
 from kontur.transport.http import create_app
 
-from .components import Planner, PreparedEngine, Trace, Worker, open_session
+from .components import Planner, Trace, Worker, open_session
 from .storage import storage
 
 
@@ -27,12 +28,13 @@ async def stand(*, postgres=False, delay=0.1):
         await client.available()
         tracer = Trace(event)
         tools = ToolGateway(store, client, tracer, "demo")
-        engine = PreparedEngine(tracer, delay)
+        max_parallel = 3
+        engine = Scheduler(tracer=tracer, semaphore=asyncio.Semaphore(max_parallel))
         plans = PlanService(store, engine, Planner(), tracer, tools, "demo")
         runs = RunService(
             store,
             engine,
-            Worker(tools),
+            Worker(tools, delay),
             tracer,
             tools,
             "demo",
@@ -40,7 +42,7 @@ async def stand(*, postgres=False, delay=0.1):
             asyncio.Event(),
         )
         dispatcher = Dispatcher(runs, check_lock, tools.release_run)
-        app = create_app(plans, runs, 3)
+        app = create_app(plans, runs, max_parallel)
         async with asyncio.TaskGroup() as group:
             group.create_task(dispatcher.serve())
             try:

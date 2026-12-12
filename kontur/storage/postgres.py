@@ -211,6 +211,56 @@ class PostgresStore:
         async with self.connection() as db:
             return await current(db, plan_id)
 
+    async def list_plans(self, before: str | None, limit: int) -> list[Revision]:
+        async with self.connection() as db:
+            if before is not None:
+                await one(db, "SELECT id FROM kontur.plans WHERE id=%s", (before,))
+            rows = await db.execute(
+                """
+                SELECT p.id AS plan_id, p.goal, p.mode, p.planning_trace_id,
+                       v.version, v.nodes, r.id AS run_id
+                FROM kontur.plans p
+                JOIN kontur.revisions v ON (v.plan_id,v.version) = (p.id,p.current_version)
+                LEFT JOIN kontur.runs r ON (r.plan_id,r.version) = (p.id,v.version)
+                WHERE %s::uuid IS NULL OR (p.created_at,p.id) <
+                    (SELECT created_at,id FROM kontur.plans WHERE id=%s)
+                ORDER BY p.created_at DESC, p.id DESC LIMIT %s
+                """,
+                (before, before, limit),
+            )
+            return [revision(row) for row in await rows.fetchall()]
+
+    async def list_revisions(self, plan_id: str, before: int | None, limit: int) -> list[Revision]:
+        async with self.connection() as db:
+            await one(db, "SELECT id FROM kontur.plans WHERE id=%s", (plan_id,))
+            rows = await db.execute(
+                """
+                SELECT p.id AS plan_id, p.goal, p.mode, p.planning_trace_id,
+                       v.version, v.nodes, r.id AS run_id
+                FROM kontur.plans p JOIN kontur.revisions v ON v.plan_id = p.id
+                LEFT JOIN kontur.runs r ON (r.plan_id,r.version) = (p.id,v.version)
+                WHERE p.id=%s AND (%s::integer IS NULL OR v.version < %s)
+                ORDER BY v.version DESC LIMIT %s
+                """,
+                (plan_id, before, before, limit),
+            )
+            return [revision(row) for row in await rows.fetchall()]
+
+    async def get_revision(self, plan_id: str, version: int) -> Revision:
+        async with self.connection() as db:
+            row = await one(
+                db,
+                """
+                SELECT p.id AS plan_id, p.goal, p.mode, p.planning_trace_id,
+                       v.version, v.nodes, r.id AS run_id
+                FROM kontur.plans p JOIN kontur.revisions v ON v.plan_id = p.id
+                LEFT JOIN kontur.runs r ON (r.plan_id,r.version) = (p.id,v.version)
+                WHERE p.id=%s AND v.version=%s
+                """,
+                (plan_id, version),
+            )
+            return revision(row)
+
     async def revise(self, plan_id: str, expected: int, graph: Graph) -> Revision:
         async with self.connection() as db:
             plan = await lock_plan(db, plan_id, expected)
