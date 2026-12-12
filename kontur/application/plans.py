@@ -1,7 +1,8 @@
 import asyncio
-from dataclasses import replace
+from dataclasses import asdict, replace
 from uuid import uuid4
 
+from kontur.contracts.codec import check_jsonb_text
 from kontur.contracts.errors import PlanningError
 from kontur.contracts.ports import (
     DomainError,
@@ -25,7 +26,7 @@ def check_version(revision: Revision, expected: int) -> None:
 
 
 def normalize(nodes: tuple[Node, ...]) -> tuple[Node, ...]:
-    return tuple(
+    normalized = tuple(
         replace(
             node,
             role=node.role.strip(),
@@ -37,6 +38,11 @@ def normalize(nodes: tuple[Node, ...]) -> tuple[Node, ...]:
         )
         for node in nodes
     )
+    try:
+        check_jsonb_text([asdict(node) for node in normalized])
+    except ValueError:
+        raise DomainError("INVALID_GRAPH", "Недопустимый текст узла.", "/nodes") from None
+    return normalized
 
 
 async def check_tools(graph: Graph, tools: ToolGateway) -> None:
@@ -65,6 +71,7 @@ class PlanService:
         self.tracer = tracer
         self.tools = tools
         self.mode = mode
+        self.planning_slot = asyncio.Semaphore(1)
 
     async def create(self, goal: str) -> Revision:
         goal = goal.strip()
@@ -74,7 +81,9 @@ class PlanService:
         async with self.tracer.span("planning", None, trace_id=trace_id) as ctx:
             try:
                 async with asyncio.timeout(45):
-                    proposed = await self.planner.propose(goal, ctx)
+                    # The 45-second budget includes waiting for the server's planning slot.
+                    async with self.planning_slot:
+                        proposed = await self.planner.propose(goal, ctx)
                 if not isinstance(proposed, Graph):
                     raise PlanningError("PLANNER_INVALID", trace_id)
                 graph = Graph(goal, normalize(proposed.nodes))

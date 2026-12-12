@@ -1,19 +1,38 @@
 import asyncio
+from dataclasses import asdict
 from uuid import uuid4
 
+from kontur.contracts.codec import check_jsonb_text
 from kontur.contracts.ports import (
     Context,
     DomainError,
     Engine,
     Mode,
+    Report,
     Run,
     Step,
     Store,
+    Task,
     ToolGateway,
     Tracer,
     Worker,
 )
+
 from .plans import check_tools, check_version
+
+
+class _ValidatedWorker:
+    def __init__(self, worker: Worker):
+        self.worker = worker
+
+    async def execute(self, task: Task, ctx: Context) -> Report:
+        report = await self.worker.execute(task, ctx)
+        try:
+            check_jsonb_text(asdict(report))
+        except ValueError, TypeError:
+            # Raise while still inside the Worker's boundary: only this branch fails.
+            raise DomainError("INVALID_OUTPUT", "Недопустимый текст результата.") from None
+        return report
 
 
 class RunService:
@@ -64,5 +83,7 @@ class RunService:
                 return await self.store.finish(run.id, None, "MODE_CHANGED")
 
             # A failed write must escape to the dispatcher. Recovery owns incomplete runs.
-            report = await self.engine.execute(run.snapshot.graph, self.worker, update, ctx)
+            report = await self.engine.execute(
+                run.snapshot.graph, _ValidatedWorker(self.worker), update, ctx
+            )
             return await self.store.finish(run.id, report, None if report else "BRANCH_FAILED")

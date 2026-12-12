@@ -7,7 +7,24 @@ from urllib.parse import parse_qsl, urlsplit
 from .ports import Claim, Node, PdfRead, Query, Report, Source
 
 
+def check_jsonb_text(value: object) -> None:
+    """Reject strings PostgreSQL JSONB cannot store, without changing their content."""
+    if isinstance(value, str):
+        if "\x00" in value:
+            raise ValueError("Invalid JSONB text")
+        value.encode("utf-8")
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            check_jsonb_text(key)
+            check_jsonb_text(item)
+    elif isinstance(value, (tuple, list)):
+        for item in value:
+            check_jsonb_text(item)
+
+
 def decode_nodes(items: list[dict]) -> tuple[Node, ...]:
+    check_jsonb_text(items)
+
     def decode_call(call):
         if call["tool"] == "pdf.read":
             return PdfRead(call["document_id"], tuple(call["pages"]))
@@ -56,6 +73,7 @@ def check_url(value: str) -> None:
 
 
 def decode_source(item: dict) -> Source:
+    check_jsonb_text(item)
     source = Source(**item)
     for value, maximum in ((source.title, 180), (source.locator, 2048), (source.excerpt, 1200)):
         if not isinstance(value, str) or not value.strip() or len(value) > maximum:
@@ -85,6 +103,7 @@ def decode_source(item: dict) -> Source:
 
 
 def decode_report(data: dict) -> Report:
+    check_jsonb_text(data)
     if set(data) != {"text", "claims", "gaps", "sources"}:
         raise ValueError("Invalid report fields")
     if not all(isinstance(data[key], list) for key in ("claims", "gaps", "sources")):
