@@ -2,6 +2,29 @@
 
 Оркестратор параллельного исследования. [Архитектура и контракты](docs/README.md).
 
+Реализован Core: проверка DAG, параллельный планировщик исполнения и Python API исследования. Реальные Agents, HTTP, хранилище и MCP требуют подключения реализаций смежных модулей. Команды проверки Core работают без БД, сети и ключей провайдеров после установки зависимостей.
+
+## Python API Core
+
+`kontur.engine.Graph` принимает подключаемые `ResearchPlanner`, `ResearchWorker`, `Engine`, `Tracer` и настроенный `max_report_chars`. Типы определены в `kontur.contracts.research`.
+
+```python
+# Автономный режим: полный prompt бенчмарка достаточен для входа.
+result = await graph.run(prompt)
+
+# Редактируемый режим: исполнители не вызываются до execute().
+plan = await graph.prepare(prompt, characteristics="Предпочитай официальные источники")
+plan = graph.revise(plan, edited_nodes)
+# Приложение сохраняет и согласует конкретную версию.
+result = await graph.execute(plan)
+
+# Успешный результат можно передать в DeepResearch Bench II.
+if result.status == "SUCCEEDED":
+    output_path.write_text(result.markdown, encoding="utf-8")
+```
+
+При сбое ветви результат содержит состояния и успешные отчёты соседних узлов, а `markdown` равен `None`. Настройки объёма, сохранность полного prompt и границы интеграции описаны в [контракте Core](docs/modules/engine/INTERFACE.md).
+
 ## Окружение
 
 | Компонент | Версия или инструмент |
@@ -12,7 +35,7 @@
 | Линтер | Ruff, цель `py314` |
 | Тесты | pytest, включая существующие тесты на `unittest` |
 
-Установите [uv](https://docs.astral.sh/uv/getting-started/installation/). Команды из корня репозитория одинаковы в PowerShell, Bash и Zsh.
+Установите [uv](https://docs.astral.sh/uv/getting-started/installation/). Команды из корня репозитория одинаковы в PowerShell, Bash и Zsh. При первом запуске без `uv.lock` выполните `uv lock` перед `uv sync --locked` и добавьте полученный файл в Git.
 
 ```console
 uv python install
@@ -22,8 +45,6 @@ uv run --locked ruff check .
 uv run --locked pytest -m "not postgres"
 uv run --locked python docs/verify.py
 ```
-
-Для первичной генерации `uv.lock` выполните `uv lock` и сохраните файл в Git вместе с `pyproject.toml`. После этого разработчики используют `uv sync --locked` с одной версией lock-файла.
 
 ## PostgreSQL и интеграционные тесты
 
@@ -51,7 +72,31 @@ uv run --locked --env-file .env python -m kontur
 
 Оркестратор сохраняет редактируемые планы, ставит утверждённые версии в очередь PostgreSQL и передаёт их движку. HTTP-контракт и примеры запросов находятся в [docs](docs/README.md).
 
-Для проверки stdio-клиент запускает локальный процесс с ответами из примера MCP.
+До объединения веток можно проверить оркестратор командой `uv run --locked pytest -m "not postgres"`. Тесты подставляют реализации портов, проверяют HTTP, диспетчер и запускают отдельный процесс с ответами из примера MCP. Тест `test_installed_wheel` дополнительно проверяет установленный пакет `kontur_tools` в режиме demo и пропускается, если пакет отсутствует.
+
+### Проверка оркестратора без других веток
+
+Запустите из корня репозитория в окружении с зависимостями проекта. Если зависимости ещё не установлены, используйте `uv run python -m tests.stand`.
+
+```console
+python -m tests.stand
+```
+
+Команда прогоняет два сценария через FastAPI внутри процесса. Первый заканчивается `SUCCEEDED`. Во втором ожидается `FAILED` с кодом `TOOL_TIMEOUT` у ветви конкурентов. Данные о спросе сохраняются, синтез получает `SKIPPED`. Оба сценария проверяют конфликт старой версии, два параллельных шага, события и повторное подтверждение без второго запуска. При успешной проверке обе строки начинаются с `OK`, код выхода равен нулю.
+
+Работают HTTP, PlanService, RunService, Dispatcher, ToolGateway и MCP-клиент. Планировщик, движок, исполнители и трассировка тестовые. Отдельный Python-процесс отвечает по stdio данными из `docs/examples`. Внешних запросов нет. Для любой цели используется один граф велопроката. Можно менять роли, инструкции и запросы, сохраняя исходные узлы и связи. Неизвестный запрос возвращает `NO_EVIDENCE`.
+
+Для ручной проверки запустите `python -m tests.stand --serve`. Во втором окне PowerShell выполните команды ниже. Повторите последний GET после завершения шагов.
+
+```powershell
+$api = 'http://127.0.0.1:8000/api'
+$plan = Invoke-RestMethod "$api/plans" -Method Post -ContentType 'application/json' -Body '{"goal":"Test"}'
+$run = Invoke-RestMethod "$api/plans/$($plan.id)/approve-and-run" -Method Post -ContentType 'application/json' -Body '{"version":1}'
+Invoke-RestMethod "$api/runs/$($run.id)" | ConvertTo-Json -Depth 8
+Invoke-RestMethod "$api/runs/$($run.id)/events" | ConvertTo-Json -Depth 8
+```
+
+По умолчанию данные остаются в памяти до остановки процесса. Для проверки с настоящим хранилищем запустите PostgreSQL через Compose и выполните `uv run --env-file .env.example python -m tests.stand --postgres`. Можно добавить `--serve`. Стенд использует `KONTUR_TEST_DATABASE_URL` с правом CREATEDB, создаёт отдельную БД со случайным именем, применяет миграцию и удаляет эту БД при штатном выходе.
 
 ### Сборка стенда
 

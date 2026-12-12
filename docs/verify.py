@@ -1,9 +1,9 @@
-"""Check documentation fixtures offline. Requires jsonschema>=4.18 and Python 3.12."""
+"""Check documentation fixtures offline. Requires jsonschema>=4.18 and Python 3.14."""
 import ast
 import hashlib
 import json
 import re
-from graphlib import TopologicalSorter, CycleError
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from uuid import UUID, uuid5
 
@@ -39,6 +39,10 @@ def validate_docs():
     classes = {c.name for c in tree.body if isinstance(c, ast.ClassDef)}
     check({"Store", "Engine", "Worker", "Planner", "Model",
            "ToolGateway", "Tool", "Tracer", "Revision", "Run", "Step"} <= classes, classes)
+    runtime_ports = ROOT.parent / "kontur/contracts/ports.py"
+    if runtime_ports.is_file():
+        runtime = ast.parse(runtime_ports.read_text(encoding="utf-8"))
+        check(ast.dump(tree) == ast.dump(runtime), "documented and runtime ports differ")
     check(len(list(ROOT.glob("modules/*/CONTEXT.md"))) == 7, "module contexts")
     print("Local links:", count, "| module contexts: 7")
 
@@ -56,9 +60,9 @@ def validate_api():
     ops = [op["operationId"] for path in api["paths"].values() for op in path.values()]
     check(len(set(ops)) == len(ops) == 8, ops)
     flow = load("examples/flow.json")
-    types = dict(config="Config", create="Goal", draft="PlanView", edit="Edit", saved="PlanView",
-                 approve="Revision", approved="PlanView", queued="RunView", completed="RunView",
-                 conflict="Error")
+    types = {"config": "Config", "create": "Goal", "draft": "PlanView", "edit": "Edit",
+             "saved": "PlanView", "approve": "Revision", "approved": "PlanView",
+             "queued": "RunView", "completed": "RunView", "conflict": "Error"}
     check(set(flow) == set(types), "flow keys")
     for key, name in types.items():
         validate(name, flow[key])
