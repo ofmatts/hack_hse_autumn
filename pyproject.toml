@@ -1,0 +1,18 @@
+[project]
+name = "kontur"
+version = "0.0.0"
+description = "Kontur: оркестратор исследований. Корневой проект для общего прогона тестов и линтера."
+requires-python = ">=3.14"
+dependencies = [
+    "psycopg[binary]>=3.3",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17",
+    "pylint>=4.2",
+]
+
+[tool.uv]
+# Корневой проект не собирается в wheel: код импортируется из корня репозитория.
+package = false

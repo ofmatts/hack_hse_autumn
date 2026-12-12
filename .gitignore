@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+# Артефакты общего прогона и временные кластеры PostgreSQL.
+reports/
+.pgdata/
+dist/
+build/
+*.so
+*.pyd
