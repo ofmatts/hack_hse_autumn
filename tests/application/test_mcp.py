@@ -210,7 +210,7 @@ read()
             self.skipTest("Install kontur_tools wheel for this integration test")
         env = dict(os.environ, AGENT_MODE="demo", DATABASE_URL="unused")
         client = McpClient(Settings.load(env).tool_env)
-        self.addAsyncCleanup(client.close)
+        self.addAsyncCleanup(client.aclose)
         self.assertIn("web.search", await client.available())
         params = TOOLS["session"][5]["params"]
         async with asyncio.timeout(18):

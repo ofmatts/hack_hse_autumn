@@ -10,15 +10,14 @@ from uuid import uuid4
 import psycopg
 import pytest
 from psycopg import sql
-from psycopg.conninfo import make_conninfo
 
 from kontur.contracts.ports import DomainError, PdfRead, Report, Step
 from kontur.storage.postgres import PostgresStore, root_context
 from tests.application.support import DOCS, GRAPH
+from tests.storage.database import temporary_database
 
 
 pytestmark = pytest.mark.postgres
-MIGRATION = DOCS.parent / "kontur/storage/migrations/001_init.sql"
 
 
 @skipUnless(os.getenv("KONTUR_TEST_DATABASE_URL"), "Set KONTUR_TEST_DATABASE_URL")
@@ -27,17 +26,7 @@ class PostgresTests(IsolatedAsyncioTestCase):
         loop_factory = asyncio.SelectorEventLoop
 
     async def asyncSetUp(self):
-        url = os.environ["KONTUR_TEST_DATABASE_URL"]
-        admin = await psycopg.AsyncConnection.connect(url, autocommit=True)
-        self.addAsyncCleanup(admin.close)
-        name = "kontur_test_" + uuid4().hex
-        await admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
-        self.addAsyncCleanup(
-            admin.execute, sql.SQL("DROP DATABASE {}").format(sql.Identifier(name))
-        )
-        self.store = PostgresStore(make_conninfo(url, dbname=name))
-        async with self.store.connection(autocommit=True) as db:
-            await db.execute(MIGRATION.read_text(encoding="utf-8"))
+        self.store = await self.enterAsyncContext(temporary_database())
         self.plan = await self.store.create(GRAPH, "demo", str(uuid4()))
         self.plan_id = self.plan.plan_id
 

@@ -51,6 +51,30 @@ uv run --locked --env-file .env python -m kontur
 
 До объединения веток можно проверить оркестратор командой `uv run --locked pytest -m "not postgres"`. Тесты подставляют реализации портов, проверяют HTTP, диспетчер и запускают отдельный процесс с ответами из примера MCP. Тест `test_installed_wheel` дополнительно проверяет установленный пакет `kontur_tools` в режиме demo и пропускается, если пакет отсутствует.
 
+### Проверка оркестратора без других веток
+
+Запустите из корня репозитория в окружении с зависимостями проекта. Если зависимости ещё не установлены, используйте `uv run python -m tests.stand`.
+
+```console
+python -m tests.stand
+```
+
+Команда прогоняет два сценария через FastAPI внутри процесса. Первый заканчивается `SUCCEEDED`. Во втором ожидается `FAILED` с кодом `TOOL_TIMEOUT` у ветви конкурентов. Данные о спросе сохраняются, синтез получает `SKIPPED`. Оба сценария проверяют конфликт старой версии, два параллельных шага, события и повторное подтверждение без второго запуска. При успешной проверке обе строки начинаются с `OK`, код выхода равен нулю.
+
+Работают HTTP, PlanService, RunService, Dispatcher, ToolGateway и MCP-клиент. Планировщик, движок, исполнители и трассировка тестовые. Отдельный Python-процесс отвечает по stdio данными из `docs/examples`. Внешних запросов нет. Для любой цели используется один граф велопроката. Можно менять роли, инструкции и запросы, сохраняя исходные узлы и связи. Неизвестный запрос возвращает `NO_EVIDENCE`.
+
+Для ручной проверки запустите `python -m tests.stand --serve`. Во втором окне PowerShell выполните команды ниже. Повторите последний GET после завершения шагов.
+
+```powershell
+$api = 'http://127.0.0.1:8000/api'
+$plan = Invoke-RestMethod "$api/plans" -Method Post -ContentType 'application/json' -Body '{"goal":"Test"}'
+$run = Invoke-RestMethod "$api/plans/$($plan.id)/approve-and-run" -Method Post -ContentType 'application/json' -Body '{"version":1}'
+Invoke-RestMethod "$api/runs/$($run.id)" | ConvertTo-Json -Depth 8
+Invoke-RestMethod "$api/runs/$($run.id)/events" | ConvertTo-Json -Depth 8
+```
+
+По умолчанию данные остаются в памяти до остановки процесса. Для проверки с настоящим хранилищем запустите PostgreSQL через Compose и выполните `uv run --env-file .env.example python -m tests.stand --postgres`. Можно добавить `--serve`. Стенд использует `KONTUR_TEST_DATABASE_URL` с правом CREATEDB, создаёт отдельную БД со случайным именем, применяет миграцию и удаляет эту БД при штатном выходе.
+
 ### Сборка стенда
 
 1. Запустите БД через Compose. При ручном развёртывании примените [миграцию](docs/sql/001_init.sql) к пустой БД через `psql -v ON_ERROR_STOP=1 -d kontur -f docs/sql/001_init.sql`.

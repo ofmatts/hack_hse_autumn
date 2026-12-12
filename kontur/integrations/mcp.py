@@ -144,8 +144,9 @@ class StdioSession:
 
 
 class McpClient:
-    def __init__(self, env: dict[str, str]):
+    def __init__(self, env: dict[str, str], *, open_session=StdioSession.open):
         self.env = env
+        self.open_session = open_session
         self.session = None
         self.lock = asyncio.Lock()
         self.version = ""
@@ -159,7 +160,7 @@ class McpClient:
             for key in ("InitResult", "ListResult", "Call", "CallResult")
         }
 
-    async def close(self):
+    async def aclose(self):
         if self.session is not None:
             await self.session.close()
             self.session = None
@@ -201,16 +202,16 @@ class McpClient:
         async with self.lock:
             if self.session and not self.session.reader.done():
                 return self.names
-            await self.close()
+            await self.aclose()
             try:
-                self.session = StdioSession.open(self.env)
+                self.session = self.open_session(self.env)
                 async with asyncio.timeout(18):
                     await self._initialize(self.session)
             except asyncio.CancelledError:
-                await self.close()
+                await self.aclose()
                 raise
             except (DomainError, OSError, ValueError):
-                await self.close()
+                await self.aclose()
                 raise failure("TOOLS_UNAVAILABLE") from None
             return self.names
 
