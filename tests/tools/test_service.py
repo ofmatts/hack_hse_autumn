@@ -14,6 +14,7 @@ from uuid import uuid4
 
 import httpx
 from kontur_tools import _text
+from kontur_tools.reddit import reddit_search
 from kontur_tools.search import ArxivSearch, parse_atom, web_search
 from kontur_tools.server import validator
 from kontur_tools.sources import ToolError
@@ -267,6 +268,41 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SearchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_keyless_reddit_search_filters_archived_posts(self):
+        post = {
+            "title": "RAG with hybrid search",
+            "permalink": "/r/Rag/comments/abc123/hybrid_search/",
+            "selftext": "A  public\npost about retrieval.",
+        }
+
+        def response(request):
+            self.assertEqual(request.method, "GET")
+            self.assertEqual(request.url.params["subreddit"], "Rag")
+            self.assertEqual(request.url.params["limit"], "3")
+            self.assertNotIn("Authorization", request.headers)
+            return httpx.Response(
+                200,
+                json={
+                    "data": [
+                        post,
+                        {**post, "removed_by_category": "deleted"},
+                        {**post, "permalink": "https://example.org/not-a-post"},
+                        {**post, "title": "Unrelated", "selftext": "Other topic"},
+                    ]
+                },
+            )
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(response)) as client:
+            sources = await reddit_search(client, "r/Rag hybrid retrieval")
+            self.assertFalse(await reddit_search(client, "r/Rag gardening"))
+            with self.assertRaisesRegex(ToolError, "REDDIT_QUERY_REQUIRED"):
+                await reddit_search(client, "hybrid retrieval")
+        self.assertEqual(len(sources), 1)
+        self.assertEqual(
+            sources[0]["url"], "https://www.reddit.com" + post["permalink"]
+        )
+        self.assertEqual(sources[0]["excerpt"], "A public post about retrieval.")
+
     async def test_web_preserves_query_and_cleans_sources(self):
         def response(request):
             self.assertEqual(request.headers["Authorization"], "Bearer fixture-key")

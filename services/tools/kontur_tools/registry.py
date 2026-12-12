@@ -7,6 +7,7 @@ from importlib.resources import files
 import httpx
 
 from .pdf import PdfRead, isolated_pdf_worker
+from .reddit import reddit_search
 from .search import ArxivSearch, public_url, web_search
 from .sources import Source, make_source
 
@@ -43,10 +44,13 @@ def build_registry(client: httpx.AsyncClient, mode: str) -> dict[str, Adapter]:
         raise ValueError("AGENT_MODE must be demo or live")
 
     adapters: dict[str, Adapter] = {}
+    backend = os.getenv("SEARCH_BACKEND", "provider")
+    if backend not in {"provider", "arctic_shift"}:
+        raise ValueError("SEARCH_BACKEND must be provider or arctic_shift")
     endpoint = os.getenv("SEARCH_ENDPOINT", "")
     api_key = os.getenv("SEARCH_API_KEY", "")
-    if endpoint or api_key:
-        if not (
+    if backend == "arctic_shift" or endpoint or api_key:
+        if backend == "provider" and not (
             endpoint.startswith("https://") and public_url(endpoint) and api_key.strip()
         ):
             raise ValueError("Set SEARCH_ENDPOINT (HTTPS) and SEARCH_API_KEY together")
@@ -54,6 +58,8 @@ def build_registry(client: httpx.AsyncClient, mode: str) -> dict[str, Adapter]:
 
         async def web(arguments: dict, deadline: float) -> list[Source]:
             async with asyncio.timeout_at(deadline), slots:
+                if backend == "arctic_shift":
+                    return await reddit_search(client, arguments["query"])
                 return await web_search(client, endpoint, api_key, arguments["query"])
 
         adapters["web.search"] = web
