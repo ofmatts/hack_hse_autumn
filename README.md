@@ -2,6 +2,29 @@
 
 Оркестратор параллельного исследования. [Архитектура и контракты](docs/README.md).
 
+Реализован Core: проверка DAG, параллельный планировщик исполнения и Python API исследования. Реальные Agents, HTTP, хранилище и MCP требуют подключения реализаций смежных модулей. Команды проверки Core работают без БД, сети и ключей провайдеров после установки зависимостей.
+
+## Python API Core
+
+`kontur.engine.Graph` принимает подключаемые `ResearchPlanner`, `ResearchWorker`, `Engine`, `Tracer` и настроенный `max_report_chars`. Типы определены в `kontur.contracts.research`.
+
+```python
+# Автономный режим: полный prompt бенчмарка достаточен для входа.
+result = await graph.run(prompt)
+
+# Редактируемый режим: исполнители не вызываются до execute().
+plan = await graph.prepare(prompt, characteristics="Предпочитай официальные источники")
+plan = graph.revise(plan, edited_nodes)
+# Приложение сохраняет и согласует конкретную версию.
+result = await graph.execute(plan)
+
+# Успешный результат можно передать в DeepResearch Bench II.
+if result.status == "SUCCEEDED":
+    output_path.write_text(result.markdown, encoding="utf-8")
+```
+
+При сбое ветви результат содержит состояния и успешные отчёты соседних узлов, а `markdown` равен `None`. Настройки объёма, сохранность полного prompt и границы интеграции описаны в [контракте Core](docs/modules/engine/INTERFACE.md).
+
 ## Окружение
 
 | Компонент | Версия или инструмент |

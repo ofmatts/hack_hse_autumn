@@ -1,8 +1,10 @@
 """Контракт внутренних границ. Только типы, без подключения к сервисам."""
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from typing import AsyncContextManager, Awaitable, Callable, Literal, Protocol
+from typing import Literal, Protocol
 
 Mode = Literal["live", "demo"]
 RunState = Literal["QUEUED", "RUNNING", "SUCCEEDED", "FAILED"]
@@ -132,7 +134,7 @@ class Context:
 class Tracer(Protocol):
     def span(self, name: str, parent: Context | None, *, trace_id: str | None = None,
              plan_id: str | None = None, run_id: str | None = None,
-             node_id: str | None = None, attempt: int = 1) -> AsyncContextManager[Context]: ...
+             node_id: str | None = None, attempt: int = 1) -> AbstractAsyncContextManager[Context]: ...
     async def event(self, ctx: Context, name: str, **fields: Scalar) -> None: ...
 
 
