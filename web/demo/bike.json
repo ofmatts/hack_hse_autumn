@@ -1,0 +1,74 @@
+{
+  "config": {
+    "mode": "demo",
+    "max_parallel": 3,
+    "tools": [
+      "web.search",
+      "arxiv.search"
+    ]
+  },
+  "draft": {
+    "id": "d240526f-d84d-5a3c-8908-e8f7333e4b1a",
+    "version": 1,
+    "goal": "Исследуй вымышленный велопрокат «Лист» в городе N. Сравни спрос и конкурентов за июнь.",
+    "nodes": [
+      {
+        "id": "demand",
+        "role": "Спрос",
+        "instruction": "Оцени число поездок в июне.",
+        "depends_on": [],
+        "calls": [
+          {
+            "tool": "web.search",
+            "query": "Лист город N поездки июнь"
+          }
+        ]
+      },
+      {
+        "id": "competition",
+        "role": "Конкуренты",
+        "instruction": "Сравни цены альтернативных операторов.",
+        "depends_on": [],
+        "calls": [
+          {
+            "tool": "web.search",
+            "query": "город N тарифы конкурентов июнь"
+          }
+        ]
+      },
+      {
+        "id": "synthesis",
+        "role": "Синтез",
+        "instruction": "Сопоставь данные, укажи, чего не хватает для решения.",
+        "depends_on": [
+          "demand",
+          "competition"
+        ],
+        "calls": []
+      }
+    ],
+    "status": "DRAFT",
+    "parallel_research": true,
+    "planning_trace_id": "2f0e9ccf-9f24-5492-9bd3-185997f6e39b",
+    "mode": "demo",
+    "run_id": null
+  },
+  "sources": [
+    {
+      "id": "S-5deda32b5f2143b0",
+      "url": "https://example.org/demo/demand",
+      "title": "Вымышленная сводка оператора",
+      "excerpt": "В июне в городе N оператор «Лист» зарегистрировал 1200 поездок.",
+      "kind": "web.search",
+      "locator": "https://example.org/demo/demand"
+    },
+    {
+      "id": "S-cbb2e2fa509b7374",
+      "url": "https://example.org/demo/competitors",
+      "title": "Учебный тарифный лист",
+      "excerpt": "В июне оператор «Клён» в городе N предлагал прокат по 90 рублей за час.",
+      "kind": "web.search",
+      "locator": "https://example.org/demo/competitors"
+    }
+  ]
+}
