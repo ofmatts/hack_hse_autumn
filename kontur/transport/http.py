@@ -1,0 +1,157 @@
+import json
+from dataclasses import asdict
+from pathlib import Path
+from uuid import UUID
+
+from fastapi import FastAPI, Request
+from fastapi.staticfiles import StaticFiles
+from jsonschema import Draft202012Validator, FormatChecker
+
+from kontur.application.plans import PlanService
+from kontur.application.runs import RunService
+from kontur.application.views import plan_view, run_view
+from kontur.contracts.codec import decode_nodes
+from kontur.contracts.ports import DomainError
+
+from .errors import install_handlers
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def invalid(path=None):
+    return DomainError("INVALID_INPUT", "Проверьте поля запроса.", path)
+
+
+def identifier(value: str) -> str:
+    try:
+        if str(UUID(value)) == value:
+            return value
+    except ValueError:
+        pass
+    raise invalid()
+
+
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result or (isinstance(value, str) and "\x00" in value):
+            raise invalid()
+        result[key] = value
+    return result
+
+
+def reject_number(value):
+    raise invalid()
+
+
+async def body(request: Request, media: str, limit: int) -> bytes:
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != media:
+        raise DomainError("UNSUPPORTED_MEDIA", "Неверный тип данных.")
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > limit:
+            raise DomainError("PAYLOAD_TOO_LARGE", "Превышен лимит.")
+        data.extend(chunk)
+    return bytes(data)
+
+
+def create_app(plans: PlanService, runs: RunService, max_parallel: int) -> FastAPI:
+    spec = json.loads((ROOT / "docs/contracts/openapi.json").read_text(encoding="utf-8"))
+    app = FastAPI(docs_url=None, redoc_url=None)
+    app.openapi = lambda: spec
+    install_handlers(app)
+    store = plans.store
+
+    async def payload(request: Request, schema: str) -> dict:
+        raw = await body(request, "application/json", 128 * 1024)
+        try:
+            data = json.loads(
+                raw.decode("utf-8"),
+                object_pairs_hook=unique_object,
+                parse_constant=reject_number,
+                parse_float=reject_number,
+            )
+            json.dumps(data, ensure_ascii=False).encode("utf-8")
+        except (ValueError, RecursionError):
+            raise invalid() from None
+        validator = Draft202012Validator(
+            {"components": spec["components"], "$ref": f"#/components/schemas/{schema}"},
+            format_checker=FormatChecker(),
+        )
+        problem = next(validator.iter_errors(data), None)
+        if problem:
+            path = "/" + "/".join(map(str, problem.absolute_path))
+            raise invalid(path)
+        return data
+
+    def view(plan):
+        return plan_view(plan, plans.engine.check(plan.graph, for_run=False))
+
+    @app.get("/api/config")
+    async def config():
+        return {
+            "mode": plans.mode,
+            "max_parallel": max_parallel,
+            "tools": await plans.tools.available(),
+        }
+
+    @app.post("/api/plans", status_code=201)
+    async def create(request: Request):
+        data = await payload(request, "Goal")
+        return view(await plans.create(data["goal"]))
+
+    @app.get("/api/plans/{plan_id}")
+    async def current(plan_id: str):
+        return view(await store.current(identifier(plan_id)))
+
+    @app.put("/api/plans/{plan_id}")
+    async def edit(plan_id: str, request: Request):
+        data = await payload(request, "Edit")
+        for node in data["nodes"]:
+            for call in node["calls"]:
+                if call["tool"] == "pdf.read":
+                    identifier(call["document_id"])
+        return view(
+            await plans.edit(identifier(plan_id), data["version"], decode_nodes(data["nodes"]))
+        )
+
+    @app.post("/api/plans/{plan_id}/documents", status_code=201)
+    async def attach(plan_id: str, request: Request):
+        plan_id = identifier(plan_id)
+        content = await body(request, "application/pdf", 8 * 1024 * 1024)
+        if not content.startswith(b"%PDF-"):
+            raise DomainError("UNSUPPORTED_MEDIA", "Неверная сигнатура PDF.")
+        return asdict(await store.attach(plan_id, content))
+
+    @app.post("/api/plans/{plan_id}/approve-and-run", status_code=202)
+    async def approve(plan_id: str, request: Request):
+        data = await payload(request, "Revision")
+        return run_view(await runs.approve(identifier(plan_id), data["version"]))
+
+    @app.get("/api/runs/{run_id}")
+    async def read(run_id: str):
+        return run_view(await store.read(identifier(run_id)))
+
+    @app.get("/api/runs/{run_id}/events")
+    async def events(run_id: str, request: Request):
+        query = request.query_params
+        if set(query) - {"after", "limit"} or len(query.multi_items()) != len(query):
+            raise invalid()
+        after, limit = query.get("after", "0"), query.get("limit", "100")
+        if not all(x.isascii() and x.isdecimal() and len(x) <= 19 for x in (after, limit)):
+            raise invalid()
+        after, limit = int(after), int(limit)
+        if not 1 <= limit <= 200 or after > 2**63 - 1:
+            raise invalid()
+        page = await store.events(identifier(run_id), after, limit + 1)
+        items = page[:limit]
+        return {
+            "events": items,
+            "next_after": items[-1]["seq"] if items else after,
+            "has_more": len(page) > limit,
+        }
+
+    web = ROOT / "web"
+    if web.is_dir():
+        app.mount("/", StaticFiles(directory=web, html=True))
+    return app
