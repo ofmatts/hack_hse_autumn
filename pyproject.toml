@@ -17,16 +17,16 @@ requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
 [dependency-groups]
-dev = ["pytest>=9,<10", "ruff>=0.15,<1"]
+dev = ["pylint>=4.2", "pytest>=9,<10", "ruff>=0.15,<1"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["kontur"]
 
-[tool.ruff]
-target-version = "py314"
-line-length = 100
+# Настройки Ruff лежат в ruff.toml: он важнее раздела [tool.ruff].
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
-markers = ["postgres: requires KONTUR_TEST_DATABASE_URL with CREATEDB"]
+markers = [
+    "postgres: требует PostgreSQL (KONTUR_TEST_DATABASE_URL с CREATEDB или KONTUR_TEST_DSN)",
+]

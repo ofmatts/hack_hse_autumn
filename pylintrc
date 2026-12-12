@@ -1,0 +1,19 @@
+[MAIN]
+py-version = 3.14
+jobs = 1
+# Скрытые рассуждения, секреты и сырые тексты ошибок в отчёт линтера не попадают.
+persistent = no
+
+[FORMAT]
+max-line-length = 100
+
+[DESIGN]
+max-args = 8
+max-positional-arguments = 8
+
+[MESSAGES CONTROL]
+# Оценку считаем только на области владельца. Отключения ниже обоснованы:
+#  - too-few-public-methods: DTO и небольшие вспомогательные классы;
+#  - missing-function-docstring, missing-class-docstring: у тестов имя описывает сценарий;
+#  - fixme: открытые вопросы фиксируются в отчёте, а не скрываются.
+disable = too-few-public-methods, missing-function-docstring, missing-class-docstring, fixme
