@@ -29,7 +29,15 @@ export class Editor {
   }
 
   open(plan) {
+    const canvas = byId("editor-graph");
+    if (canvas.graphState && this.plan?.id !== plan.id) {
+      canvas.graphState.offsets.clear();
+      canvas.graphState.connect = null;
+      canvas.graphState.zoom = 1;
+      canvas.scrollTo(0, 0);
+    }
     this.plan = plan;
+    this.remotePlan = null;
     rememberPlan(plan);
     this.undo = [];
     this.redo = [];
@@ -109,6 +117,15 @@ export class Editor {
       const reload = button(label, () => this.reload());
       reload.disabled = !!this.busy;
       alerts.push(reload);
+      if (this.recovery === "conflict") alerts.push(button("Сравнить с версией сервера", async () => {
+        try {
+          this.remotePlan = await api.plan(this.plan.id);
+          this.compare();
+        } catch (error) {
+          this.issue = error;
+          this.refresh({ graph: false });
+        }
+      }, "button small"));
     } else if (this.issue && !this.modeChanged) {
       alerts.push(button("Закрыть сообщение", () => {
         this.issue = null;
@@ -142,6 +159,7 @@ export class Editor {
       this.redo = [];
     }
     if (!this.recovery) this.issue = null;
+    document.activeElement?.removeAttribute("aria-invalid");
     if (panel) this.renderPanel();
     this.refresh({ graph });
   }
@@ -184,9 +202,10 @@ export class Editor {
     dialog.showModal();
   }
 
-  compare() {
+  async compare() {
     byId("version-dialog").querySelector("h2").textContent = "Сравнение версий плана";
-    const versions = readVersions(this.plan.id);
+    const versions = [...readVersions(this.plan.id)];
+    if (this.remotePlan && !versions.some(item => item.version === this.remotePlan.version)) versions.push(this.remotePlan);
     const select = el("select");
     for (const version of versions) select.append(option(String(version.version), `Версия ${version.version}`));
     const diff = el("div", "workspace-list");
@@ -206,11 +225,39 @@ export class Editor {
       });
       diff.replaceChildren(...(rows.length ? rows : [el("p", "muted", "Изменений нет.")]));
     };
-    select.value = String(versions.at(-2)?.version ?? this.plan.version);
+    select.value = String(this.remotePlan?.version ?? versions.at(-2)?.version ?? this.plan.version);
     select.onchange = render;
     byId("version-content").replaceChildren(field("Сравнить текущий граф с сохранённой версией", select), diff);
     render();
-    byId("version-dialog").showModal();
+    const dialog = byId("version-dialog");
+    dialog.showModal();
+    if (this.config?.run_features?.includes("history")) {
+      const status = el("p", "muted");
+      const more = button("Загрузить сохранённые версии", () => void loadPage());
+      const planId = this.plan.id;
+      let before;
+      const loadPage = async () => {
+        more.disabled = true;
+        try {
+          const page = await api.revisions(planId, before);
+          if (!more.isConnected || !dialog.open) return;
+          for (const plan of page.items) {
+            if (versions.some(version => version.version === plan.version)) continue;
+            versions.push(plan);
+            select.append(option(String(plan.version), `Версия ${plan.version}`));
+          }
+          before = page.next_before;
+          more.hidden = before === null;
+          status.textContent = "";
+        } catch (error) {
+          status.textContent = describeError(error);
+        } finally {
+          more.disabled = false;
+        }
+      };
+      byId("version-content").append(more, status);
+      await loadPage();
+    }
   }
 
   addNode() {
@@ -252,6 +299,8 @@ export class Editor {
     const heading = el("div", "panel-title");
     heading.append(el("h3", "", "Настройки узла"), el("code", "", node.id));
     const dependencies = el("fieldset", "dependencies");
+    dependencies.id = "node-dependencies";
+    dependencies.tabIndex = -1;
     dependencies.append(el("legend", "", "Входы узла"));
     for (const parent of this.nodes.filter(item => item.id !== node.id)) {
       const input = el("input");
@@ -288,6 +337,8 @@ export class Editor {
 
   callFields(node, call, index) {
     const group = el("div", "call");
+    group.id = `node-call-${index}`;
+    group.tabIndex = -1;
     const heading = el("div", "panel-title");
     const remove = button("Удалить", () => {
       this.edit(() => node.calls.splice(index, 1), { panel: true });
@@ -308,9 +359,10 @@ export class Editor {
     });
     group.append(heading, field("Инструмент", select));
     if (call.tool === "pdf.read") {
-      group.append(...this.pdfFields(call));
+      group.append(...this.pdfFields(call, index));
     } else {
       const query = el("textarea");
+      query.id = `call-query-${index}`;
       query.value = call.query;
       query.rows = 2;
       query.addEventListener("input", () => this.edit(() => { call.query = query.value; }, { graph: false }));
@@ -319,8 +371,9 @@ export class Editor {
     return group;
   }
 
-  pdfFields(call) {
+  pdfFields(call, index) {
     const select = el("select");
+    select.id = `call-document_id-${index}`;
     select.append(option("", "Выбрать PDF"));
     const savedIds = this.plan.nodes.flatMap(node => node.calls.filter(item => item.tool === "pdf.read")
       .map(item => item.document_id));
@@ -336,6 +389,7 @@ export class Editor {
       if (file.files[0]) void this.upload(call, file.files[0]);
     });
     const pages = el("input");
+    pages.id = `call-pages-${index}`;
     pages.value = call.pages.map(page => Number.isInteger(page) ? page : "").join(", ");
     pages.placeholder = "1, 3, 5";
     pages.addEventListener("input", () => this.edit(() => {
@@ -357,7 +411,24 @@ export class Editor {
     } finally {
       this.busy = null;
       this.refresh({ graph: false });
+      if (this.issue?.path?.startsWith("/nodes/")) this.focusIssue(this.issue.path);
     }
+  }
+
+  focusIssue(path) {
+    const [, , index, field, call, property] = path.split("/");
+    const node = this.nodes[Number(index)];
+    if (!node) return;
+    byId("node-fields").hidden = false;
+    const toggle = byId("toggle-inspector");
+    toggle.textContent = "Свернуть";
+    toggle.setAttribute("aria-expanded", "true");
+    this.select(node.id);
+    const id = field === "calls" ? `call-${property}-${call}` :
+      field === "depends_on" ? "node-dependencies" : `node-${field}`;
+    const control = byId(id) ?? byId(`node-call-${call}`) ?? byId("node-role");
+    control?.setAttribute("aria-invalid", "true");
+    control?.focus();
   }
 
   save() {

@@ -96,8 +96,22 @@ function depthOf(event, spans) {
   return depth;
 }
 
+function overlappingTime(steps) {
+  const edges = steps.flatMap(step => [[step.started_ms, 1], [step.finished_ms, -1]])
+    .sort(([a], [b]) => a - b);
+  let duration = 0;
+  let active = 0;
+  let previous = 0;
+  for (const [time, delta] of edges) {
+    if (active >= 2) duration += time - previous;
+    previous = time;
+    active += delta;
+  }
+  return duration;
+}
+
 export class Monitor {
-  constructor(plan, run, onRetry, operations) {
+  constructor(plan, run, onRetry, operations, maxParallel) {
     this.plan = plan;
     this.operations = operations;
     this.run = run;
@@ -133,6 +147,8 @@ export class Monitor {
     this.events = new Map();
     this.cursor = 0;
     this.delay = 1000;
+    this.traceDelay = 1000;
+    byId("parallel-limit").textContent = maxParallel ?? "—";
     this.selected = plan.nodes[0]?.id;
     this.finalNode = inspect(plan.nodes).sink?.id;
     this.filter = "";
@@ -160,15 +176,20 @@ export class Monitor {
     this.renderRun();
     this.renderStep();
     this.renderResult();
-    this.unsubscribe = operations.subscribe?.(plan.run_id, () => void this.poll());
+    if (!terminal(run)) this.unsubscribe = operations.subscribe?.(plan.run_id, () => {
+      void this.poll();
+      void this.refreshTrace();
+    });
     this.clock = setInterval(() => this.renderMetrics(), 250);
     void this.poll();
+    void this.refreshTrace();
   }
 
   stop() {
     this.controller.abort();
     this.unsubscribe?.();
     clearTimeout(this.timer);
+    clearTimeout(this.traceTimer);
     clearInterval(this.clock);
     byId("run-graph").graphObserver?.disconnect();
   }
@@ -183,7 +204,7 @@ export class Monitor {
   }
 
   async poll() {
-    if (this.pollPending || this.controller.signal.aborted || this.afterFinish >= 3) return;
+    if (this.pollPending || this.controller.signal.aborted || terminal(this.run)) return;
     clearTimeout(this.timer);
     this.pollPending = true;
     try {
@@ -203,6 +224,7 @@ export class Monitor {
           this.renderResult();
           if (terminal(view)) {
             this.unsubscribe?.();
+            void this.refreshTrace();
             if (previous && !terminal(previous)) this.notify();
           }
         }
@@ -213,15 +235,15 @@ export class Monitor {
       this.pollPending = false;
       if (!this.controller.signal.aborted) {
         this.announceErrors();
-        void this.refreshTrace();
-        this.delay = this.runError || this.eventError ? Math.min(this.delay * 2, 5000) : 1000;
-        this.timer = setTimeout(() => void this.poll(), this.delay);
+        this.delay = this.runError ? Math.min(this.delay * 2, 5000) : 1000;
+        if (!terminal(this.run)) this.timer = setTimeout(() => void this.poll(), this.delay);
       }
     }
   }
 
   async refreshTrace() {
     if (this.eventsPending || this.controller.signal.aborted) return;
+    clearTimeout(this.traceTimer);
     this.eventsPending = true;
     byId("trace-refresh").disabled = true;
     try {
@@ -244,6 +266,10 @@ export class Monitor {
         this.announceErrors();
         this.renderTrace();
         this.renderMetrics();
+        if (this.afterFinish < 3) {
+          this.traceDelay = this.eventError ? Math.min(this.traceDelay * 2, 5000) : 1000;
+          this.traceTimer = setTimeout(() => void this.refreshTrace(), this.traceDelay);
+        }
       }
     }
   }
@@ -283,16 +309,22 @@ export class Monitor {
     const last = Math.max(0, ...byTiming.map(step => step.finished_ms));
     const first = byTiming.length ? Math.min(...byTiming.map(step => step.started_ms)) : 0;
     const sum = byTiming.reduce((total, step) => total + step.finished_ms - step.started_ms, 0);
-    const duration = Math.max(0, last - first);
     const events = [...this.events.values()];
+    const started = events.find(event => event.name === "run.started");
+    const finished = events.find(event => ["run.finished", "run.failed", "run.cancelled"].includes(event.name));
+    const duration = started && finished ? Math.max(0, Date.parse(finished.at) - Date.parse(started.at)) :
+      Math.max(0, last - first);
+    const waiting = events.filter(event => event.name === "agent.ready" && Number.isFinite(event.fields.wait_ms));
     const tokens = events.filter(event => Number.isFinite(event.fields?.input_tokens) || Number.isFinite(event.fields?.output_tokens));
     const totalTokens = tokens.reduce((total, { fields }) => total + (fields.input_tokens ?? 0) + (fields.output_tokens ?? 0), 0);
     const priced = events.filter(event => Number.isFinite(event.fields?.cost_usd));
     const metrics = [
       `Завершено ${completed}/${steps.length}`,
-      terminal(run) ? `Окно выполнения ${duration} мс` :
+      terminal(run) ? `${started && finished ? "Время запуска" : "Интервал шагов"} ${duration} мс` :
         `Наблюдение ${Math.floor((Date.now() - this.observedAt) / 1000)} с`,
-      terminal(run) && byTiming.length ? `Сумма длительностей ${sum} мс · перекрытие ${Math.max(0, sum - duration)} мс` : "",
+      terminal(run) && byTiming.length ? `Шаги последовательно (оценка) ${sum} мс · одновременно ${overlappingTime(byTiming)} мс` : "",
+      run.status === "QUEUED" ? "Ожидает диспетчер" : "",
+      waiting.length ? `Ожидание слота до ${Math.max(...waiting.map(event => event.fields.wait_ms))} мс` : "",
       tokens.length ? `Токены ${totalTokens}` : "",
       priced.length ? `Стоимость $${priced.reduce((total, event) => total + event.fields.cost_usd, 0).toFixed(4)}` : "",
     ].filter(Boolean);

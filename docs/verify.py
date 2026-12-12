@@ -58,7 +58,7 @@ def validate_api():
     for name in re.findall(r'"\$ref": "#/components/schemas/([^"]+)"', json.dumps(api)):
         check(name in schemas, name)
     ops = [op["operationId"] for path in api["paths"].values() for op in path.values()]
-    check(len(set(ops)) == len(ops) == 8, ops)
+    check(len(set(ops)) == len(ops) == 12, ops)
     flow = load("examples/flow.json")
     types = {"config": "Config", "create": "Goal", "draft": "PlanView", "edit": "Edit",
              "saved": "PlanView", "approve": "Revision", "approved": "PlanView",

@@ -29,7 +29,7 @@ export function rememberPlan(plan) {
 }
 export function readVersions(id) { return storageRead(`kontur.versions.${id}`, []); }
 
-export function setupWorkspace({ onTemplate, openPlan, currentActions }) {
+export function setupWorkspace({ onTemplate, openPlan, listPlans, currentActions }) {
   const theme = byId("switch-theme");
   function applyTheme(value) {
     document.documentElement.dataset.theme = value;
@@ -46,13 +46,34 @@ export function setupWorkspace({ onTemplate, openPlan, currentActions }) {
   const library = byId("library");
   byId("question-templates").replaceChildren(...templates.map(([name, goal]) =>
     button(name, () => { library.close(); onTemplate(goal); })));
-  const openLibrary = () => {
-    const items = recent().map(plan => button(`${plan.goal} · версия ${plan.version}`, () => {
+  const openLibrary = async () => {
+    const list = byId("recent-plans");
+    const planButton = plan => button(`${plan.goal} · версия ${plan.version}`, () => {
       library.close();
       openPlan(plan.id);
-    }));
-    byId("recent-plans").replaceChildren(...(items.length ? items : [el("p", "muted", "Здесь появятся открытые исследования.")]));
+    });
+    const cached = recent().map(planButton);
+    list.replaceChildren(...(cached.length ? cached : [el("p", "muted", "Здесь появятся открытые исследования.")]));
     library.showModal();
+    async function readPage(before, target = list) {
+      try {
+        const response = listPlans(before);
+        if (!response) return;
+        const { items, next_before } = await response;
+        if (!target.isConnected || !library.open) return;
+        const rows = items.map(planButton);
+        if (!rows.length) rows.push(el("p", "muted", "Исследований пока нет."));
+        if (next_before) {
+          const more = button("Показать ещё", () => void readPage(next_before, more));
+          rows.push(more);
+        }
+        if (target === list) list.replaceChildren(...rows);
+        else target.replaceWith(...rows);
+      } catch {
+        if (target.isConnected && library.open) target.append(el("span", "muted", " История сервера недоступна."));
+      }
+    }
+    await readPage();
   };
   byId("open-library").onclick = openLibrary;
 

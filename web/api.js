@@ -32,6 +32,8 @@ const serverApi = {
   config: () => request("/config"),
   create: goal => request("/plans", { method: "POST", json: { goal }, timeout: 55000 }),
   plan: id => request(planPath(id)),
+  plans: before => request(before ? `/plans?before=${encodeURIComponent(before)}` : "/plans"),
+  revisions: (id, before) => request(`${planPath(id)}/revisions${before ? `?before=${before}` : ""}`),
   save: (id, version, nodes) => request(planPath(id), { method: "PUT", json: { version, nodes } }),
   approve: (id, version) => request(`${planPath(id)}/approve-and-run`, { method: "POST", json: { version } }),
   upload: (id, file) => request(`${planPath(id)}/documents`, { method: "POST", file, timeout: 60000 }),

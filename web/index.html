@@ -24,6 +24,7 @@
         <button id="open-library" class="button small" type="button">Исследования</button>
         <button id="switch-theme" class="button small" type="button">Тема</button>
         <button id="open-commands" class="button small" type="button">Команды</button>
+        <span id="available-tools" class="mono muted" aria-label="Доступные инструменты" hidden></span>
         <span id="server-mode" class="mode" data-mode="unknown">Подключение</span>
         <button id="new-plan" class="button small" type="button" hidden>Новый вопрос</button>
       </div>
@@ -152,6 +153,7 @@
         </nav>
         <dl class="stats">
           <div><dt>Активных узлов</dt><dd id="active-nodes"></dd></div>
+          <div><dt>Общий лимит</dt><dd id="parallel-limit"></dd></div>
           <div><dt>Пик параллельности</dt><dd id="peak-nodes"></dd></div>
         </dl>
       </div>

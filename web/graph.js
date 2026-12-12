@@ -1,3 +1,4 @@
+import { casefold } from "./casefold.js";
 import { badge, button, countChars, el, uuid } from "./ui.js";
 
 function graphStructure(nodes) {
@@ -48,8 +49,8 @@ export function inspect(nodes, tools) {
   for (const node of nodes) {
     const name = node.role.trim() || node.id;
     if (!/^[a-z][a-z0-9_]{0,31}$/.test(node.id)) errors.push(`Недопустимый ID узла ${node.id}.`);
-    if (!node.role.trim() || countChars(node.role.trim()) > 60) errors.push(`Узел «${name}» · роль от 1 до 60 символов.`);
-    if (!node.instruction.trim() || countChars(node.instruction.trim()) > 2000) errors.push(`Узел «${name}» · задание от 1 до 2000 символов.`);
+    if (!node.role.trim() || countChars(node.role) > 60) errors.push(`Узел «${name}» · роль от 1 до 60 символов.`);
+    if (!node.instruction.trim() || countChars(node.instruction) > 2000) errors.push(`Узел «${name}» · задание от 1 до 2000 символов.`);
     if (new Set(node.depends_on).size !== node.depends_on.length ||
         node.depends_on.some(id => !ids.has(id) || id === node.id)) {
       errors.push(`Узел «${name}» · недопустимые входы.`);
@@ -67,11 +68,11 @@ export function inspect(nodes, tools) {
             pages.some(page => !Number.isInteger(page) || page < 1 || page > 10000)) {
           errors.push(`${label} · выберите PDF и 1–3 разные страницы от 1 до 10 000.`);
         }
-        key = JSON.stringify([call.tool, call.document_id, [...pages].sort((a, b) => a - b)]);
+        key = JSON.stringify([call.tool, call.document_id, pages]);
       } else {
         const query = call.query.trim();
-        if (!query || countChars(query) > 400) errors.push(`${label} · запрос от 1 до 400 символов.`);
-        key = JSON.stringify([call.tool, query.toLowerCase()]);
+        if (!query || countChars(call.query) > 400) errors.push(`${label} · запрос от 1 до 400 символов.`);
+        key = JSON.stringify([call.tool, casefold(query)]);
       }
       if (keys.has(key)) errors.push(`${label} · повтор вызова.`);
       keys.add(key);

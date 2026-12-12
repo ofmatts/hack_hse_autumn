@@ -53,7 +53,7 @@ function showRun(plan, run, focus = false) {
   rememberPlan(plan);
   show("monitor");
   monitor?.stop();
-  monitor = new Monitor(plan, run, next => showRun({ ...plan, run_id: next.id }, next, true), runOperations(config));
+  monitor = new Monitor(plan, run, next => showRun({ ...plan, run_id: next.id }, next, true), runOperations(config), config?.max_parallel);
   if (focus) byId("monitor-title").focus();
 }
 
@@ -80,6 +80,8 @@ async function loadConfig() {
   const mode = byId("server-mode");
   mode.textContent = config?.mode ?? "Нет конфигурации";
   mode.dataset.mode = config?.mode ?? "unknown";
+  byId("available-tools").textContent = config ? (config.tools?.join(" · ") || "Каталог пуст") : "";
+  byId("available-tools").hidden = !config;
   refreshGoal();
 }
 
@@ -181,6 +183,7 @@ byId("demo-label").hidden = !demoMode;
 byId("demo-picker").hidden = !demoMode;
 byId("open-demo").hidden = demoMode;
 setupWorkspace({
+  listPlans: before => config?.run_features?.includes("history") ? api.plans(before) : null,
   onTemplate(value) {
     if (!canNavigate()) return;
     monitor?.stop();

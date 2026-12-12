@@ -300,3 +300,7 @@ tr[data-level="WARN"] .trace-code { color: var(--yellow); }
 #graph-template { margin-left: auto; }
 .current-operation { color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
 .claim.source-match { box-shadow: inset 3px 0 var(--accent); padding-left: .55rem; background: var(--raised); }
+
+[aria-invalid="true"] { outline: 2px solid var(--red); outline-offset: 3px; }
+.masthead-actions { flex-wrap: wrap; }
+#available-tools { overflow-wrap: anywhere; }

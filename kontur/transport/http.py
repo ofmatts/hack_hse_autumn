@@ -1,9 +1,11 @@
+import asyncio
 import json
 from dataclasses import asdict
 from pathlib import Path
 from uuid import UUID
 
 from fastapi import FastAPI, Request
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from jsonschema import Draft202012Validator, FormatChecker
 
@@ -93,7 +95,52 @@ def create_app(plans: PlanService, runs: RunService, max_parallel: int) -> FastA
             "mode": plans.mode,
             "max_parallel": max_parallel,
             "tools": await plans.tools.available(),
+            "run_features": ["stream", "history"],
         }
+
+    def page_params(request: Request):
+        query = request.query_params
+        if set(query) - {"before", "limit"} or len(query.multi_items()) != len(query):
+            raise invalid()
+        limit = query.get("limit", "25")
+        if not (limit.isascii() and limit.isdecimal() and len(limit) <= 3):
+            raise invalid("/limit")
+        limit = int(limit)
+        if not 1 <= limit <= 100:
+            raise invalid("/limit")
+        return query.get("before"), limit
+
+    def version_number(value):
+        if not (value.isascii() and value.isdecimal() and len(value) <= 10):
+            raise invalid("/version")
+        version = int(value)
+        if not 1 <= version <= 2**31 - 1:
+            raise invalid("/version")
+        return version
+
+    @app.get("/api/plans")
+    async def plans_page(request: Request):
+        before, limit = page_params(request)
+        page = await store.list_plans(identifier(before) if before is not None else None, limit + 1)
+        return {
+            "items": [view(plan) for plan in page[:limit]],
+            "next_before": page[limit - 1].plan_id if len(page) > limit else None,
+        }
+
+    @app.get("/api/plans/{plan_id}/revisions")
+    async def revisions_page(plan_id: str, request: Request):
+        before, limit = page_params(request)
+        page = await store.list_revisions(
+            identifier(plan_id), version_number(before) if before is not None else None, limit + 1
+        )
+        return {
+            "items": [view(plan) for plan in page[:limit]],
+            "next_before": page[limit - 1].version if len(page) > limit else None,
+        }
+
+    @app.get("/api/plans/{plan_id}/revisions/{version}")
+    async def get_revision(plan_id: str, version: str):
+        return view(await store.get_revision(identifier(plan_id), version_number(version)))
 
     @app.post("/api/plans", status_code=201)
     async def create(request: Request):
@@ -150,6 +197,41 @@ def create_app(plans: PlanService, runs: RunService, max_parallel: int) -> FastA
             "next_after": items[-1]["seq"] if items else after,
             "has_more": len(page) > limit,
         }
+
+    @app.get("/api/runs/{run_id}/stream")
+    async def stream(run_id: str, request: Request):
+        run_id = identifier(run_id)
+        cursor = request.headers.get("last-event-id", "0")
+        if not (cursor.isascii() and cursor.isdecimal() and len(cursor) <= 19):
+            raise invalid()
+        after = int(cursor)
+        if after > 2**63 - 1:
+            raise invalid()
+        await store.read(run_id)
+
+        async def frames():
+            cursor = after
+            for tick in range(60):
+                if await request.is_disconnected():
+                    return
+                run = await store.read(run_id)
+                events = await store.events(run_id, cursor, 100)
+                terminal = run.status in ("SUCCEEDED", "FAILED")
+                if events or tick == 0 or terminal:
+                    if events:
+                        cursor = events[-1]["seq"]
+                    yield f"id: {cursor}\nevent: run\ndata: {{}}\n\n"
+                elif tick % 10 == 0:
+                    yield ": keepalive\n\n"
+                if terminal:
+                    return
+                await asyncio.sleep(1)
+
+        return StreamingResponse(
+            frames(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
 
     web = ROOT / "web"
     if web.is_dir():

@@ -244,7 +244,7 @@ test("формы инструментов · PDF отправляется сыр
   mock.setPlan(live);
   await mock.install(page);
   await page.goto(planUrl(live.id));
-  await page.getByLabel("Инструмент").selectOption("pdf.read");
+  await page.locator("#node-fields").getByRole("combobox").selectOption("pdf.read");
   const payload = "%PDF-fixture";
   await page.getByLabel("Загрузить PDF до 8 МиБ").setInputFiles({
     name: "fixture.pdf", mimeType: "application/pdf", buffer: Buffer.from(payload),
