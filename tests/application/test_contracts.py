@@ -7,6 +7,7 @@ import pytest
 from kontur.bootstrap.settings import Settings
 from kontur.contracts.codec import decode_nodes, decode_report, decode_source
 from kontur.contracts.ports import Claim, Report
+
 from .support import DOCS, GRAPH, TOOLS
 
 

@@ -10,8 +10,8 @@ from kontur.contracts.codec import decode_nodes
 from kontur.contracts.errors import StorageUnavailable
 from kontur.contracts.ports import DomainError, Graph, Report, Step
 from kontur.transport.http import create_app
-from .support import FLOW, GRAPH, PLAN, RUN, Services, fixture
 
+from .support import FLOW, GRAPH, PLAN, RUN, Services, fixture
 
 SPEC = fixture("contracts/openapi.json")
 URL = f"/api/plans/{PLAN.plan_id}"

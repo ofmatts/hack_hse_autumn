@@ -17,7 +17,6 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from kontur.contracts.ports import DomainError
 
-
 LIMIT = 12 * 1024 * 1024
 SCHEMA = Path(__file__).resolve().parents[2] / "docs/contracts/tools.mcp.schema.json"
 

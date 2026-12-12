@@ -11,6 +11,7 @@ from kontur.integrations.gateway import ToolGateway
 from kontur.integrations.mcp import McpClient
 from kontur.storage.postgres import PostgresStore
 from kontur.transport.http import create_app
+
 from .settings import Settings
 
 

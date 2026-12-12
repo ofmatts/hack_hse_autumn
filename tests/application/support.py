@@ -11,7 +11,6 @@ from kontur.application.runs import RunService
 from kontur.contracts.codec import decode_nodes
 from kontur.contracts.ports import Check, Context, Engine, Graph, Revision, Run, Step, Store
 
-
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 
 

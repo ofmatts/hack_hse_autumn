@@ -12,8 +12,8 @@ from kontur.application.runs import RunService
 from kontur.application.views import plan_view, run_view
 from kontur.contracts.codec import decode_nodes
 from kontur.contracts.ports import DomainError
-from .errors import install_handlers
 
+from .errors import install_handlers
 
 ROOT = Path(__file__).resolve().parents[2]
 

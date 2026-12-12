@@ -8,7 +8,6 @@ from starlette.exceptions import HTTPException
 from kontur.contracts.errors import StorageUnavailable
 from kontur.contracts.ports import DomainError
 
-
 ERRORS = {
     "NOT_FOUND": (404, "Объект не найден."),
     "DOCUMENT_NOT_FOUND": (404, "Документ не найден в этом плане."),
@@ -65,6 +64,6 @@ def install_handlers(app):
             return await call_next(request)
         except StorageUnavailable:
             return error("STORAGE_UNAVAILABLE")
-        except Exception:
+        except Exception:  # noqa: BLE001 -- HTTP boundary must not expose untrusted exceptions.
             # Never include provider exceptions or request bodies in Uvicorn logs.
             return error("INTERNAL")

@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, Mock
 from kontur.application.dispatcher import Dispatcher
 from kontur.contracts.errors import StorageUnavailable
 from kontur.contracts.ports import Report, Step
+
 from .support import RUN, Services
 
 

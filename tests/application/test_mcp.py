@@ -15,6 +15,7 @@ from kontur.bootstrap.settings import Settings
 from kontur.contracts.ports import Context, Document, DomainError, PdfRead, Query
 from kontur.integrations.gateway import ToolGateway
 from kontur.integrations.mcp import McpClient, StdioSession
+
 from .support import RUN, TOOLS, Services, fixture
 
 
@@ -133,8 +134,11 @@ read()
 
 class StdioTests(IsolatedAsyncioTestCase):
     async def open_session(self, code):
-        process = subprocess.Popen(
-            [sys.executable, "-I", "-c", code], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+        process = await asyncio.to_thread(
+            subprocess.Popen,
+            [sys.executable, "-I", "-c", code],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
         )
         schema = Draft202012Validator(fixture("contracts/tools.mcp.schema.json"))
         session = StdioSession(process, schema.validate)

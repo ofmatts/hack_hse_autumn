@@ -1,8 +1,11 @@
 """Контракт внутренних границ. Только типы, без подключения к сервисам."""
+
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from typing import AsyncContextManager, Awaitable, Callable, Literal, Protocol
+from typing import Literal, Protocol
 
 Mode = Literal["live", "demo"]
 RunState = Literal["QUEUED", "RUNNING", "SUCCEEDED", "FAILED"]
@@ -130,9 +133,17 @@ class Context:
 
 
 class Tracer(Protocol):
-    def span(self, name: str, parent: Context | None, *, trace_id: str | None = None,
-             plan_id: str | None = None, run_id: str | None = None,
-             node_id: str | None = None, attempt: int = 1) -> AsyncContextManager[Context]: ...
+    def span(
+        self,
+        name: str,
+        parent: Context | None,
+        *,
+        trace_id: str | None = None,
+        plan_id: str | None = None,
+        run_id: str | None = None,
+        node_id: str | None = None,
+        attempt: int = 1,
+    ) -> AbstractAsyncContextManager[Context]: ...
     async def event(self, ctx: Context, name: str, **fields: Scalar) -> None: ...
 
 
@@ -148,7 +159,10 @@ class ToolGateway(Protocol):
 class Tool(Protocol):
     name: str
     version: str
-    async def invoke(self, call: ToolCall, document: bytes | None, ctx: Context) -> tuple[Source, ...]: ...
+
+    async def invoke(
+        self, call: ToolCall, document: bytes | None, ctx: Context
+    ) -> tuple[Source, ...]: ...
 
 
 class Model(Protocol):
@@ -171,8 +185,9 @@ OnStep = Callable[[Step, Context], Awaitable[None]]
 
 class Engine(Protocol):
     def check(self, graph: Graph, *, for_run: bool) -> Check: ...
-    async def execute(self, graph: Graph, worker: Worker, update: OnStep,
-                      ctx: Context) -> Report | None: ...
+    async def execute(
+        self, graph: Graph, worker: Worker, update: OnStep, ctx: Context
+    ) -> Report | None: ...
 
 
 class Store(Protocol):

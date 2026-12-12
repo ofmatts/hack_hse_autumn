@@ -16,7 +16,6 @@ from kontur.storage.postgres import PostgresStore, root_context
 from tests.application.support import DOCS, GRAPH
 from tests.storage.database import temporary_database
 
-
 pytestmark = pytest.mark.postgres
 
 

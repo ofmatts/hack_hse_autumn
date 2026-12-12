@@ -16,7 +16,7 @@ def main():
         return 1
     except KeyboardInterrupt:
         return 0
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 -- Process boundary emits only the exception type.
         print(json.dumps({"error": "SERVICE_STOPPED", "type": type(exc).__name__}), file=sys.stderr)
         return 1
     return 0
