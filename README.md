@@ -12,7 +12,7 @@
 | Линтер | Ruff, цель `py314` |
 | Тесты | pytest, включая существующие тесты на `unittest` |
 
-Установите [uv](https://docs.astral.sh/uv/getting-started/installation/). Команды из корня репозитория одинаковы в PowerShell, Bash и Zsh.
+Установите [uv](https://docs.astral.sh/uv/getting-started/installation/). Команды из корня репозитория одинаковы в PowerShell, Bash и Zsh. При первом запуске без `uv.lock` выполните `uv lock` перед `uv sync --locked` и добавьте полученный файл в Git.
 
 ```console
 uv python install
@@ -22,8 +22,6 @@ uv run --locked ruff check .
 uv run --locked pytest -m "not postgres"
 uv run --locked python docs/verify.py
 ```
-
-Для первичной генерации `uv.lock` выполните `uv lock` и сохраните файл в Git вместе с `pyproject.toml`. После этого разработчики используют `uv sync --locked` с одной версией lock-файла.
 
 ## PostgreSQL и интеграционные тесты
 
@@ -51,7 +49,7 @@ uv run --locked --env-file .env python -m kontur
 
 Оркестратор сохраняет редактируемые планы, ставит утверждённые версии в очередь PostgreSQL и передаёт их движку. HTTP-контракт и примеры запросов находятся в [docs](docs/README.md).
 
-Для проверки stdio-клиент запускает локальный процесс с ответами из примера MCP.
+До объединения веток можно проверить оркестратор командой `uv run --locked pytest -m "not postgres"`. Тесты подставляют реализации портов, проверяют HTTP, диспетчер и запускают отдельный процесс с ответами из примера MCP. Тест `test_installed_wheel` дополнительно проверяет установленный пакет `kontur_tools` в режиме demo и пропускается, если пакет отсутствует.
 
 ### Сборка стенда
 
