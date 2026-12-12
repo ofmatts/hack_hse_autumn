@@ -2,14 +2,17 @@
 
 import argparse
 import asyncio
-from contextlib import asynccontextmanager
+import os
+from contextlib import aclosing, asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
 
 from kontur.agents import build_research_agents
-from kontur.agents.demo import FixtureGateway
 from kontur.contracts import Context
 from kontur.engine import Graph, Scheduler
+from kontur.integrations.gateway import ToolGateway
+from kontur.integrations.mcp import McpClient
+from kontur.integrations.scope import ExecutionRegistry
 
 
 class DemoTracer:
@@ -30,12 +33,29 @@ class DemoTracer:
 
 async def main(output):
     tracer = DemoTracer()
-    planner, worker = build_research_agents(mode="demo", tools=FixtureGateway(), tracer=tracer)
-    engine = Scheduler(tracer=tracer, semaphore=asyncio.Semaphore(3))
-    graph = Graph(
-        planner=planner, worker=worker, engine=engine, tracer=tracer, max_report_chars=50_000
-    )
-    result = await graph.run("Compare the two synthetic evidence groups and produce a table.")
+    env = {"AGENT_MODE": "demo"}
+    if "SYSTEMROOT" in os.environ:
+        env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
+    async with aclosing(McpClient(env)) as client:
+        registry = ExecutionRegistry(tracer)
+        tools = ToolGateway(registry, client, tracer, "demo")
+        registry.cleanup = tools.release_run
+        planner, worker = build_research_agents(
+            mode="demo", tools=tools, tracer=tracer, pages=tools
+        )
+        engine = Scheduler(tracer=tracer, semaphore=asyncio.Semaphore(3))
+        graph = Graph(
+            planner=planner,
+            worker=worker,
+            engine=engine,
+            tracer=tracer,
+            max_report_chars=50_000,
+            execution_scope=registry.scope,
+        )
+        result = await graph.run(
+            "Compare the two synthetic evidence groups and produce a table.",
+            on_step=registry.on_step,
+        )
     if result.status != "SUCCEEDED":
         raise SystemExit(result.error_code)
     output.parent.mkdir(parents=True, exist_ok=True)

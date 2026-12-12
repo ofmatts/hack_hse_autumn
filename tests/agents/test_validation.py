@@ -102,6 +102,41 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(len(report.claims), 2)
         self.assertEqual(report.sources, (self.source,))
 
+    def test_narrative_accepts_omitted_unused_arrays_but_keeps_evidence_checks(self):
+        sections = [
+            {
+                "heading": "Prose",
+                "paragraphs": [{"text": "A fact", "source_ids": [self.source.id]}],
+            },
+            {
+                "heading": "Table",
+                "tables": [
+                    {
+                        "columns": ["Fact"],
+                        "rows": [{"cells": ["A fact"], "source_ids": [self.source.id]}],
+                    }
+                ],
+            },
+        ]
+        for section in sections:
+            with self.subTest(section=section):
+                report = self.validator.synthesis(
+                    json.dumps({"title": "Report", "sections": [section], "gaps": []}),
+                    sources=(self.source,),
+                    groups=[(self.source,)],
+                    max_chars=5000,
+                )
+                self.assertEqual(report.sources, (self.source,))
+                self.assertEqual(len(report.claims), 1)
+                with self.assertRaises(DomainError) as caught:
+                    self.validator.synthesis(
+                        json.dumps({"title": "Report", "sections": [section], "gaps": []}),
+                        sources=(),
+                        groups=[],
+                        max_chars=5000,
+                    )
+                self.assertEqual(caught.exception.code, "UNKNOWN_SOURCE")
+
     def test_narrative_rejects_unverified_urls_bad_tables_and_empty_sections(self):
         cases = [
             {"title": "t", "sections": [], "gaps": []},

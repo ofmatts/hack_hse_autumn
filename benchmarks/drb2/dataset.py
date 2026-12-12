@@ -21,7 +21,7 @@ TASKS_FILE: Final = "tasks_and_rubrics.jsonl"
 # README официального репозитория: задачи временно исключены из подсчёта лидерборда.
 LEADERBOARD_EXCLUDED: Final = frozenset({112, 114})
 DIMENSIONS: Final = ("info_recall", "analysis", "presentation")
-GOAL_MAX_CHARS: Final = 4000  # Goal.goal в OpenAPI
+GOAL_MAX_CHARS: Final = 128000  # Goal.goal в OpenAPI
 CACHE_DIR: Final = Path(__file__).resolve().parents[1] / ".cache" / "drb2"
 
 
@@ -79,7 +79,7 @@ def fetch_official(cache: Path = CACHE_DIR) -> Path:
     """Клонирует официальный репозиторий на закреплённый коммит и проверяет хеш набора."""
     if not (cache / ".git").is_dir():
         cache.parent.mkdir(parents=True, exist_ok=True)
-        _git("clone", "--quiet", OFFICIAL_REPO, str(cache))
+        _git("clone", "--quiet", "--config", "core.autocrlf=false", OFFICIAL_REPO, str(cache))
     if _git("rev-parse", "HEAD", cwd=cache) != OFFICIAL_COMMIT:
         _git("fetch", "--quiet", "origin", cwd=cache)
         _git("checkout", "--quiet", OFFICIAL_COMMIT, cwd=cache)
@@ -126,13 +126,13 @@ def load_tasks(path: Path, *, verify: bool = True) -> list[Task]:
 def build_goal(task: Task) -> tuple[str, bool]:
     """Цель для планировщика и признак усечения.
 
-    Берётся полный prompt вместе с правилом о запрещённой статье. Если он длиннее
-    лимита Goal (4000), остаётся только текст задачи: он везде короче лимита.
+    Берётся неизменённый prompt вместе с правилом о запрещённой статье.
+    Превышение лимита отклоняется: усечение изменило бы условия бенчмарка.
     """
-    prompt = task.prompt.strip()
-    if 0 < len(prompt) <= GOAL_MAX_CHARS:
-        return prompt, False
-    return task.task.strip()[:GOAL_MAX_CHARS], True
+    prompt = task.prompt if task.prompt.strip() else task.task
+    if not prompt.strip() or len(prompt) > GOAL_MAX_CHARS:
+        raise DatasetError(f"idx={task.idx}: полный prompt не помещается в Goal")
+    return prompt, False
 
 
 def parse_selection(spec: str) -> set[int]:

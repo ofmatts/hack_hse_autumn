@@ -9,10 +9,27 @@ from .sources import source_id
 
 
 class FixtureModel:
-    def __init__(self):
+    def __init__(self, tracer=None):
         self.calls = []
+        self.tracer = tracer
 
     async def complete(self, template, payload, ctx):
+        if self.tracer is None:
+            return await self._complete(template, payload, ctx)
+        async with self.tracer.span("model", ctx) as child:
+            await self.tracer.event(
+                child,
+                "model.request",
+                provider="fixture",
+                model="demo",
+                template=template,
+                input_chars=len(json.dumps(payload)),
+            )
+            result = await self._complete(template, payload, child)
+            await self.tracer.event(child, "model.response", output_chars=len(result))
+            return result
+
+    async def _complete(self, template, payload, ctx):
         self.calls.append((template, payload, ctx))
         if template == "planner.v2":
             request = payload["request"]

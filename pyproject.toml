@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Parallel research with an editable execution graph"
 requires-python = ">=3.14,<3.15"
 dependencies = [
+    "kontur-tools==1.0.0",
     "fastapi>=0.120,<1",
     "httpx>=0.28,<1",
     "jsonschema>=4.23,<5",
@@ -15,6 +16,9 @@ dependencies = [
 [build-system]
 requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
+
+[tool.uv.sources]
+kontur-tools = { path = "services/tools", editable = false }
 
 [dependency-groups]
 dev = ["pylint>=4.2", "pytest>=9,<10", "ruff>=0.15,<1"]

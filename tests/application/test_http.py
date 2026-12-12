@@ -181,7 +181,7 @@ def test_media_and_size_limits(api):
     validated(
         client.post(url, content=b"%PDF-" + bytes(8 * 1024**2), headers=headers), 413, "Error"
     )
-    validated(client.post("/api/plans", json={"goal": "я" * 70000}), 413, "Error")
+    validated(client.post("/api/plans", json={"goal": "я" * 600000}), 413, "Error")
     service.store.attach.assert_not_awaited()
 
 

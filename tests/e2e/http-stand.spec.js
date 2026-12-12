@@ -59,4 +59,99 @@ test("HTTP · ошибка ветви и сохранённый результа
   await expect(page.locator("#run-result")).toContainText("TOOL_TIMEOUT");
   await expect(page.locator("#run-result")).toContainText("UPSTREAM_FAILED");
   await expect(page.getByRole("heading", { name: "Материалы успешных ветвей" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Повторить упавшие ветви" })).toBeHidden();
+});
+
+test("HTTP · конфликт вкладок сохраняет правки и сравнивает версии сервера", async ({ page, context }) => {
+  await openDraft(page);
+  const url = page.url();
+  const other = await context.newPage();
+  await other.goto(url);
+  await page.getByLabel("Задание", { exact: true }).fill("Сохранено в первой вкладке.");
+  await other.getByLabel("Задание", { exact: true }).fill("Несохранённые правки второй вкладки.");
+  await page.getByRole("button", { name: "Сохранить правки" }).click();
+  await expect(page.locator("#editor-version")).toHaveText("Версия 2");
+  await other.getByRole("button", { name: "Сохранить правки" }).click();
+  await expect(other.locator("#editor-messages")).toContainText("VERSION_CONFLICT");
+  await expect(other.getByLabel("Задание", { exact: true })).toHaveValue("Несохранённые правки второй вкладки.");
+  await other.getByRole("button", { name: "Сравнить с версией сервера" }).click();
+  await expect(other.locator("#version-content")).toContainText("Сохранено в первой вкладке.");
+  await other.getByRole("button", { name: "Закрыть", exact: true }).click();
+  await other.getByRole("button", { name: "Загрузить версию сервера и сбросить правки" }).click();
+  await expect(other.getByLabel("Задание", { exact: true })).toHaveValue("Сохранено в первой вкладке.");
+});
+
+test("HTTP · потерянные ответы PUT и утверждения восстанавливаются без повторной записи", async ({ page }) => {
+  await openDraft(page);
+  const planId = new URL(page.url()).searchParams.get("plan");
+  // The actual server commits each request; only its response is lost in transport.
+  await page.route(`**/api/plans/${planId}`, async route => {
+    if (route.request().method() !== "PUT") return route.continue();
+    const response = await route.fetch();
+    expect(response.status()).toBe(200);
+    await route.abort("connectionreset");
+  });
+  await page.getByLabel("Задание", { exact: true }).fill("Изменение с потерянным ответом.");
+  await page.getByRole("button", { name: "Сохранить правки" }).click();
+  await page.getByRole("button", { name: "Проверить состояние плана" }).click();
+  await expect(page.locator("#editor-version")).toHaveText("Версия 2");
+  await expect(page.getByLabel("Задание", { exact: true })).toHaveValue("Изменение с потерянным ответом.");
+  await page.route(`**/api/plans/${planId}/approve-and-run`, async route => {
+    const response = await route.fetch();
+    expect(response.status()).toBe(202);
+    await route.abort("connectionreset");
+  });
+  await page.getByRole("button", { name: /Утвердить версию 2/ }).click();
+  await expect(page.locator("#monitor-screen")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Остановить исследование" })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Итог исследования", exact: true })).toBeVisible({ timeout: 12000 });
+  const runId = await page.locator("#run-id").textContent();
+  await page.reload();
+  await expect(page.locator("#run-id")).toHaveText(runId);
+  const repeated = await page.request.post(`/api/plans/${planId}/approve-and-run`, { data: { version: 2 } });
+  expect((await repeated.json()).id).toBe(runId);
+  const revisions = await (await page.request.get(`/api/plans/${planId}/revisions`)).json();
+  expect(revisions.items.map(plan => plan.version)).toEqual([2, 1]);
+});
+
+test("HTTP · история и версии доступны в новом браузерном контексте", async ({ page, browser, baseURL }) => {
+  await openDraft(page);
+  const planId = new URL(page.url()).searchParams.get("plan");
+  await page.getByLabel("Задание", { exact: true }).fill("Новая инструкция из истории сервера.");
+  await page.getByRole("button", { name: "Сохранить правки" }).click();
+  await expect(page.locator("#editor-version")).toHaveText("Версия 2");
+  const clean = await browser.newContext({ baseURL });
+  try {
+    const restored = await clean.newPage();
+    await restored.goto("/");
+    await restored.getByRole("button", { name: "Исследования", exact: true }).click();
+    const history = restored.locator("#recent-plans");
+    await expect(history).toContainText("версия 2");
+    // Locate this exact plan even if other tests have already added history entries.
+    const plans = await (await restored.request.get("/api/plans")).json();
+    const index = plans.items.findIndex(plan => plan.id === planId);
+    await history.locator("button").nth(index).click();
+    await expect(restored).toHaveURL(new RegExp(planId));
+    await expect(restored.getByLabel("Задание", { exact: true })).toHaveValue("Новая инструкция из истории сервера.");
+    await restored.getByRole("button", { name: "Сравнить версии", exact: true }).click();
+    await expect(restored.locator("#version-content select option")).toHaveCount(2);
+    await restored.locator("#version-content select").selectOption("1");
+    await expect(restored.locator("#version-content")).toContainText("Изменён · demand");
+  } finally {
+    await clean.close();
+  }
+});
+
+test("HTTP · отключение SSE оставляет рабочий опрос снимка", async ({ page }) => {
+  await openDraft(page);
+  let streams = 0;
+  await page.route("**/api/runs/*/stream", route => {
+    streams++;
+    return route.abort("connectionreset");
+  });
+  await page.getByRole("button", { name: /Утвердить версию 1/ }).click();
+  await expect(page.getByRole("heading", { name: "Итог исследования", exact: true })).toBeVisible({ timeout: 12000 });
+  expect(streams).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Трасса", exact: true }).click();
+  await expect(page.locator("#trace-rows")).toContainText("run.finished");
 });

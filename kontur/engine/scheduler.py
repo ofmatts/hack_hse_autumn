@@ -43,6 +43,8 @@ NODE_FAILURES = frozenset(
         "TOOL_UNAVAILABLE",
         "TOOL_BAD_RESPONSE",
         "TOOLS_UNAVAILABLE",
+        "PDF_RESOURCE_LIMIT",
+        "REDDIT_QUERY_REQUIRED",
     }
 )
 

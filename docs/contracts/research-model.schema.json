@@ -227,9 +227,7 @@
         }
       },
       "required": [
-        "heading",
-        "paragraphs",
-        "tables"
+          "heading"
       ],
       "additionalProperties": false
     },

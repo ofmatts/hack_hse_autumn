@@ -37,7 +37,18 @@ uv run python -m benchmarks.drb2 all --lang en --limit 10    # run, judge и rep
 
 ## Ограничения
 
+Для live-прогона с DeepSeek задайте в локальном `.env`:
+`AGENT_MODE=live`, `LLM_ENDPOINT=https://api.deepseek.com/chat/completions`,
+`LLM_MODEL=deepseek-flash`, `LLM_API_KEY`, `SEARCH_BACKEND=deepseek`,
+`SEARCH_ENDPOINT=https://api.deepseek.com/v1/tools/search` и `SEARCH_API_KEY`.
+Модель и поиск могут использовать один ключ DeepSeek. Поисковые запросы ограничены
+128 символами API DeepSeek. После изменения `.env` пересоздайте контейнер приложения:
+`docker compose up -d --build app`. Ключ DeepSeek не заменяет `OPENAI_API_KEY`
+официального судьи GPT-5.5.
+
 - Судья платный и требует `OPENAI_API_KEY`. Ключ передаётся только в окружении дочернего процесса.
 - В демо-режиме Kontur (фикстуры MCP) осмысленных оценок ждать нельзя: бенчмарк измеряет живой режим.
 - Результаты одного прогона не доказывают стабильность: LLM-судья и выдача поиска меняются.
-- Объём отчёта у судьи ограничен 150 000 символов, у Kontur итог — до 6000 символов.
+- Объём отчёта у судьи ограничен 150 000 символов. У Kontur максимум задаётся через
+  `MAX_REPORT_CHARS` (по умолчанию 50 000, до 150 000). Полный исходный prompt отправляется
+  без усечения; слишком длинный запрос отклоняется, чтобы сохранить условия задачи.

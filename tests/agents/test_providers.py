@@ -88,7 +88,7 @@ class ProviderTests(AsyncTestCase):
         self.assertNotIn("input_tokens", response)
         self.assertNotIn("output_tokens", response)
 
-    async def test_http_errors_and_redirects_do_not_retry_or_expose_body(self):
+    async def test_only_transient_http_errors_retry_without_exposing_body(self):
         for status in (429, 500, 307):
             requests, tracer = [], MemoryTracer()
 
@@ -112,7 +112,7 @@ class ProviderTests(AsyncTestCase):
                 self.assertEqual(caught.exception.code, "PROVIDER_ERROR")
                 self.assertNotIn("PRIVATE-BODY", str(caught.exception))
                 self.assertNotIn("PRIVATE-BODY", repr(tracer.events))
-            self.assertEqual(len(requests), 1)
+            self.assertEqual(len(requests), 1 if status == 307 else 2)
 
     async def test_transport_exception_is_sanitized(self):
         async def handler(request):

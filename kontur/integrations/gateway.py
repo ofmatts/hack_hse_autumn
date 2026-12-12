@@ -5,7 +5,7 @@ from hashlib import sha256
 from time import monotonic
 from uuid import uuid4
 
-from kontur.contracts.codec import decode_source
+from kontur.contracts.codec import check_jsonb_text, decode_source, source_excluded
 from kontur.contracts.ports import (
     Context,
     DomainError,
@@ -17,6 +17,7 @@ from kontur.contracts.ports import (
     ToolCall,
     Tracer,
 )
+from kontur.contracts.research import PageContent
 
 from .mcp import McpClient, failure
 
@@ -29,14 +30,20 @@ class ToolGateway:
         self.mode = mode
         self.next_index = {}
         self.busy = set()
+        self.evidence = {}
+        self.read_ids = {}
 
     async def available(self) -> tuple[str, ...]:
-        return await self.client.available()
+        return tuple(name for name in await self.client.available() if name != "web.read")
 
     def release_run(self, run_id: str) -> None:
         for key in list(self.next_index):
             if key[0] == run_id:
                 del self.next_index[key]
+        for records in (self.evidence, self.read_ids):
+            for key in list(records):
+                if key[0] == run_id:
+                    del records[key]
 
     async def _authorize(self, call: ToolCall, index: int, ctx: Context):
         if not ctx.run_id or not ctx.node_id or type(index) is not int or ctx.attempt != 1:
@@ -143,13 +150,123 @@ class ToolGateway:
             source_count=len(sources),
             duration_ms=round((monotonic() - started) * 1000),
         )
+        self.evidence[(parent.run_id, parent.node_id, index)] = sources
         return sources
+
+    async def read(
+        self,
+        source: Source,
+        *,
+        origin: ToolCall,
+        call_index: int,
+        excluded_sources: tuple[str, ...],
+        ctx: Context,
+    ) -> PageContent:
+        if not ctx.run_id or not ctx.node_id or ctx.attempt != 1 or type(call_index) is not int:
+            raise failure("TOOL_NOT_APPROVED")
+        try:
+            run = await self.store.read(ctx.run_id)
+        except DomainError as error:
+            if error.code == "NOT_FOUND":
+                raise failure("TOOL_NOT_APPROVED") from None
+            raise
+        plan = run.snapshot
+        node = next((node for node in plan.graph.nodes if node.id == ctx.node_id), None)
+        key = (ctx.run_id, ctx.node_id, call_index)
+        used = self.read_ids.get(key, set())
+        if (
+            run.status != "RUNNING"
+            or plan.run_id != run.id
+            or plan.mode != self.mode
+            or ctx.trace_id != run.trace_id
+            or ctx.plan_id != plan.plan_id
+            or not any(s.node_id == ctx.node_id and s.status == "RUNNING" for s in run.steps)
+            or node is None
+            or not 0 <= call_index < len(node.calls)
+            or node.calls[call_index] != origin
+            or origin.tool != "web.search"
+            or excluded_sources != plan.excluded_sources
+            or source not in self.evidence.get(key, ())
+            or source.kind != "web.search"
+            or source.id in used
+            or len(used) >= 3
+            or source_excluded(source, excluded_sources)
+        ):
+            raise failure("TOOL_NOT_APPROVED")
+        used.add(source.id)
+        self.read_ids[key] = used
+        child = replace(ctx, span_id=str(uuid4()), parent_span_id=ctx.span_id)
+        call_id = str(uuid4())
+        trace = dict(
+            call_id=call_id,
+            trace_id=child.trace_id,
+            span_id=child.span_id,
+            run_id=child.run_id,
+            node_id=child.node_id,
+            call_index=call_index,
+        )
+        fields = dict(
+            call_id=call_id,
+            tool="web.read",
+            tool_version=self.client.version,
+            call_index=call_index,
+        )
+        started = monotonic()
+        await self.tracer.event(child, "tool.started", **fields)
+        try:
+            async with asyncio.timeout(18):
+                await self.client.available()
+                raw = await self.client.read_page(
+                    {
+                        "source": {
+                            field: getattr(source, field)
+                            for field in ("id", "kind", "locator", "url", "title", "excerpt")
+                        },
+                        "excluded_sources": list(excluded_sources),
+                    },
+                    trace,
+                )
+                check_jsonb_text(raw)
+                if (
+                    set(raw) != {"source", "text", "complete"}
+                    or decode_source(raw["source"]) != source
+                    or raw["complete"] is not True
+                    or not isinstance(raw["text"], str)
+                    or not raw["text"].strip()
+                ):
+                    raise ValueError("Invalid page")
+                if len(raw["text"]) > 200_000:
+                    raise failure("CONTEXT_LIMIT")
+        except (ValueError, KeyError, TypeError, DomainError, TimeoutError) as error:
+            code = (
+                "TOOL_TIMEOUT"
+                if isinstance(error, TimeoutError)
+                else error.code
+                if isinstance(error, DomainError)
+                else "TOOL_BAD_RESPONSE"
+            )
+            await self.tracer.event(
+                child,
+                "tool.failed",
+                **fields,
+                error_code=code,
+                duration_ms=round((monotonic() - started) * 1000),
+            )
+            raise failure(code) from None
+        await self.tracer.event(
+            child,
+            "tool.finished",
+            **fields,
+            source_count=1,
+            duration_ms=round((monotonic() - started) * 1000),
+        )
+        return PageContent(source, raw["text"], True)
 
 
 def checked_sources(call: ToolCall, raw: list[dict]) -> tuple[Source, ...]:
     try:
         sources = tuple(decode_source(item) for item in raw)
-    except (ValueError, TypeError, KeyError):
+    except ValueError, TypeError, KeyError:
         raise failure() from None
     if not sources or any(s.kind != call.tool for s in sources):
         raise failure()

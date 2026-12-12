@@ -4,7 +4,8 @@ CREATE SCHEMA kontur;
 
 CREATE TABLE kontur.plans (
     id uuid PRIMARY KEY,
-    goal text NOT NULL CHECK (char_length(btrim(goal)) BETWEEN 1 AND 4000),
+    goal text NOT NULL CHECK (char_length(btrim(goal)) BETWEEN 1 AND 128000),
+    research jsonb,
     mode text NOT NULL CHECK (mode IN ('live','demo')),
     planning_trace_id uuid NOT NULL UNIQUE,
     current_version integer NOT NULL DEFAULT 1 CHECK (current_version >= 1),
@@ -53,7 +54,7 @@ CREATE TABLE kontur.runs (
     CHECK ((status IN ('SUCCEEDED','FAILED')) = (finished_at IS NOT NULL)),
     CHECK ((status = 'SUCCEEDED') = (result IS NOT NULL)),
     CHECK ((status = 'FAILED') = (error_code IS NOT NULL)),
-    CHECK (result IS NULL OR char_length(result) BETWEEN 1 AND 6000)
+    CHECK (result IS NULL OR char_length(result) BETWEEN 1 AND 150000)
 );
 CREATE INDEX queued_runs_idx ON kontur.runs(approved_at, id) WHERE status = 'QUEUED';
 

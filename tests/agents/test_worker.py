@@ -71,7 +71,14 @@ class WorkerTests(AsyncTestCase):
             return PageContent(source, "x" * 1000)
 
         self.pages.read = read
-        for limits in (AgentLimits(max_page_chars=10), AgentLimits(max_input_chars=100)):
+        worker = ResearchWorker(model=self.model, tools=self.tools, pages=self.pages,
+                                tracer=self.tracer, limits=AgentLimits(max_page_chars=10))
+        await worker.execute(task(), ctx())
+        document = self.model.calls[-1][1]["documents"][0]
+        self.assertLessEqual(len(document["text"]), 10)
+        self.assertTrue(document["excerpted"])
+        self.model.calls.clear()
+        for limits in (AgentLimits(max_input_chars=100),):
             worker = ResearchWorker(
                 model=self.model,
                 tools=self.tools,
@@ -139,7 +146,8 @@ class WorkerTests(AsyncTestCase):
         self.model.value = '{"brief":"Define the research criteria."}'
         result = await self.worker.execute(task(calls=()), ctx())
         self.assertEqual(result.sources, ())
-        self.assertEqual(self.model.calls[0][0], "brief.v2")
+        self.assertEqual(self.model.calls, [])
+        self.assertEqual(result.text, task(calls=()).node.instruction)
         with self.assertRaises(DomainError) as caught:
             await self.worker.execute(task(final=True), ctx())
         self.assertEqual(caught.exception.code, "NO_EVIDENCE")
@@ -151,6 +159,45 @@ class WorkerTests(AsyncTestCase):
         with self.assertRaises(DomainError) as caught:
             await self.worker.execute(Task("goal", node("a"), (), False), ctx())
         self.assertEqual(caught.exception.code, "INVALID_INPUT")
+
+    async def test_failed_approved_query_does_not_discard_successful_other_query(self):
+        calls = (Query("arxiv.search", "supplementary"), Query("web.search", "required"))
+        async def invoke(call, index, ctx):
+            self.tools.calls.append((call,index,ctx))
+            if index == 0:
+                raise DomainError("RATE_LIMITED", "upstream unavailable")
+            return (self.source,)
+        self.tools.invoke = invoke
+        result = await self.worker.execute(task(calls=calls),ctx())
+        self.assertEqual(result.sources,(self.source,))
+        self.assertIn("RATE_LIMITED",result.text)
+        self.assertEqual([index for _,index,_ in self.tools.calls],[0,1])
+
+    async def test_empty_first_query_does_not_discard_second_query_evidence(self):
+        async def invoke(call, index, ctx):
+            return () if index == 0 else (self.source,)
+        self.tools.invoke = invoke
+        calls = (Query("web.search", "first"),Query("web.search", "second"))
+        result = await self.worker.execute(task(calls=calls),ctx())
+        self.assertEqual(result.sources,(self.source,))
+
+    async def test_invalid_answer_has_one_bounded_repair_with_same_evidence(self):
+        def respond(template,payload):
+            return claim_output([self.source]) if "validation_feedback" in payload else '{"claims":[],"gaps":[]}'
+        self.model.function = respond
+        result = await self.worker.execute(task(),ctx())
+        self.assertEqual(result.sources,(self.source,))
+        self.assertEqual(len(self.model.calls),2)
+        self.assertEqual(len(self.tools.calls),1)
+
+    async def test_brief_with_excluded_urls_needs_no_model(self):
+        from dataclasses import replace
+        current=task(calls=())
+        current=replace(current,node=replace(current.node,instruction="Respect the exclusion https://example.org/blocked " + "scope "*500))
+        result=await self.worker.execute(current,ctx())
+        self.assertLessEqual(len(result.text),2000)
+        self.assertNotIn("https://",result.text)
+        self.assertEqual(self.model.calls,[])
 
     async def test_source_group_from_every_parent_is_required(self):
         other = source("two")
@@ -182,3 +229,29 @@ class WorkerTests(AsyncTestCase):
         self.assertEqual(
             self.model.calls[0][1]["unavailable_sources"], {missing.id: "TOOL_TIMEOUT"}
         )
+
+    async def test_oversized_page_is_skipped_without_losing_other_full_pages(self):
+        oversized = source("oversized", excerpt="Never replace the full page with this snippet")
+        self.tools.sources = (oversized, self.source)
+        original_read = self.pages.read
+
+        for remote_limit in (False, True):
+            async def read(current, **kwargs):
+                if current.id == oversized.id:
+                    if remote_limit:
+                        raise DomainError("CONTEXT_LIMIT", "Page response too large")
+                    return PageContent(current, "x" * 60001)
+                return await original_read(current, **kwargs)
+
+            self.pages.read = read
+            with self.subTest(remote_limit=remote_limit):
+                result = await self.worker.execute(task(), ctx())
+                self.assertEqual(result.sources, (self.source,))
+                if remote_limit:
+                    self.assertIn("CONTEXT_LIMIT", result.text)
+                payload = self.model.calls[-1][1]
+                self.assertNotIn("Never replace the full page", json.dumps(payload["documents"]))
+                self.assertEqual(len(payload["documents"]), 1 if remote_limit else 2)
+                if not remote_limit:
+                    self.assertTrue(payload["documents"][0]["excerpted"])
+                    self.assertEqual(payload["documents"][0]["original_chars"], 60001)

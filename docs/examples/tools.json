@@ -143,6 +143,88 @@
                     "code"
                   ],
                   "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "page": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^S-[a-f0-9]{16}$"
+                            },
+                            "title": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 180
+                            },
+                            "url": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uri",
+                                  "pattern": "^https?://",
+                                  "maxLength": 2048
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "excerpt": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 1200
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "web.search",
+                                "arxiv.search",
+                                "pdf.read"
+                              ]
+                            },
+                            "locator": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 2048
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title",
+                            "url",
+                            "excerpt",
+                            "kind",
+                            "locator"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200000
+                        },
+                        "complete": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "text",
+                        "complete"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "page"
+                  ],
+                  "additionalProperties": false
                 }
               ]
             }
@@ -244,6 +326,88 @@
                   },
                   "required": [
                     "code"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "page": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^S-[a-f0-9]{16}$"
+                            },
+                            "title": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 180
+                            },
+                            "url": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uri",
+                                  "pattern": "^https?://",
+                                  "maxLength": 2048
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "excerpt": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 1200
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "web.search",
+                                "arxiv.search",
+                                "pdf.read"
+                              ]
+                            },
+                            "locator": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 2048
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title",
+                            "url",
+                            "excerpt",
+                            "kind",
+                            "locator"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200000
+                        },
+                        "complete": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "text",
+                        "complete"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "page"
                   ],
                   "additionalProperties": false
                 }
@@ -370,6 +534,332 @@
                   },
                   "required": [
                     "code"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "page": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^S-[a-f0-9]{16}$"
+                            },
+                            "title": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 180
+                            },
+                            "url": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uri",
+                                  "pattern": "^https?://",
+                                  "maxLength": 2048
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "excerpt": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 1200
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "web.search",
+                                "arxiv.search",
+                                "pdf.read"
+                              ]
+                            },
+                            "locator": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 2048
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title",
+                            "url",
+                            "excerpt",
+                            "kind",
+                            "locator"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200000
+                        },
+                        "complete": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "text",
+                        "complete"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "page"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          {
+            "name": "web.read",
+            "description": "Полный текст разрешённого результата веб-поиска",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^S-[a-f0-9]{16}$"
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 180
+                    },
+                    "url": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uri",
+                          "pattern": "^https?://",
+                          "maxLength": 2048
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "excerpt": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1200
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "web.search",
+                        "arxiv.search",
+                        "pdf.read"
+                      ]
+                    },
+                    "locator": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2048
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "url",
+                    "excerpt",
+                    "kind",
+                    "locator"
+                  ],
+                  "additionalProperties": false
+                },
+                "excluded_sources": {
+                  "type": "array",
+                  "maxItems": 64,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048
+                  }
+                }
+              },
+              "required": [
+                "source",
+                "excluded_sources"
+              ],
+              "additionalProperties": false
+            },
+            "outputSchema": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "sources": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 3,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^S-[a-f0-9]{16}$"
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 180
+                          },
+                          "url": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uri",
+                                "pattern": "^https?://",
+                                "maxLength": 2048
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "excerpt": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 1200
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "web.search",
+                              "arxiv.search",
+                              "pdf.read"
+                            ]
+                          },
+                          "locator": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2048
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "url",
+                          "excerpt",
+                          "kind",
+                          "locator"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "sources"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "pattern": "^[A-Z_]{1,64}$"
+                    }
+                  },
+                  "required": [
+                    "code"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "page": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^S-[a-f0-9]{16}$"
+                            },
+                            "title": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 180
+                            },
+                            "url": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "uri",
+                                  "pattern": "^https?://",
+                                  "maxLength": 2048
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "excerpt": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 1200
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "web.search",
+                                "arxiv.search",
+                                "pdf.read"
+                              ]
+                            },
+                            "locator": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 2048
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title",
+                            "url",
+                            "excerpt",
+                            "kind",
+                            "locator"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "text": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200000
+                        },
+                        "complete": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "source",
+                        "text",
+                        "complete"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "page"
                   ],
                   "additionalProperties": false
                 }

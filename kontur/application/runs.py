@@ -1,5 +1,5 @@
 import asyncio
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from uuid import uuid4
 
 from kontur.contracts.codec import check_jsonb_text
@@ -17,18 +17,36 @@ from kontur.contracts.ports import (
     Tracer,
     Worker,
 )
+from kontur.contracts.research import ResearchTask, render_markdown
 
 from .plans import check_tools, check_version
 
 
 class _ValidatedWorker:
-    def __init__(self, worker: Worker):
+    def __init__(self, worker: Worker, revision=None):
         self.worker = worker
+        self.revision = revision
 
     async def execute(self, task: Task, ctx: Context) -> Report:
+        revision = self.revision
+        if revision is not None and revision.request is not None:
+            task = ResearchTask(
+                task.goal,
+                task.node,
+                task.parents,
+                task.is_final,
+                revision.request,
+                revision.target_report_chars,
+                revision.excluded_sources,
+            )
         report = await self.worker.execute(task, ctx)
         try:
             check_jsonb_text(asdict(report))
+            if revision is not None and revision.request is not None:
+                if task.is_final:
+                    report = replace(report, text=render_markdown(report))
+                if len(report.text) > revision.request.max_report_chars:
+                    raise DomainError("OUTPUT_LIMIT", "Превышен объём отчёта.")
         except ValueError, TypeError:
             # Raise while still inside the Worker's boundary: only this branch fails.
             raise DomainError("INVALID_OUTPUT", "Недопустимый текст результата.") from None
@@ -84,6 +102,6 @@ class RunService:
 
             # A failed write must escape to the dispatcher. Recovery owns incomplete runs.
             report = await self.engine.execute(
-                run.snapshot.graph, _ValidatedWorker(self.worker), update, ctx
+                run.snapshot.graph, _ValidatedWorker(self.worker, run.snapshot), update, ctx
             )
             return await self.store.finish(run.id, report, None if report else "BRANCH_FAILED")

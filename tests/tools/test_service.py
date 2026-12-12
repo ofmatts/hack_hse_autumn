@@ -122,7 +122,8 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
             catalog = await exchange(tools_request)
             validator("ListResult").validate(catalog)
             self.assertEqual(
-                catalog["result"]["tools"], expected_catalog["result"]["tools"][:2]
+                catalog["result"]["tools"], [tool for tool in expected_catalog["result"]["tools"]
+                                              if tool["name"] != "pdf.read"]
             )
             result = await exchange(call)
             validator("CallResult").validate(result)

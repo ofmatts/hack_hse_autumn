@@ -82,7 +82,7 @@ class StdioSession:
                 future = self.pending.pop(request_id)
                 if not future.done():
                     future.set_result(message)
-        except (ValueError, KeyError, TypeError, RecursionError):
+        except ValueError, KeyError, TypeError, RecursionError:
             code = "TOOL_BAD_RESPONSE"
         except OSError:
             pass
@@ -106,7 +106,7 @@ class StdioSession:
         async with self.write_lock:
             try:
                 await asyncio.to_thread(self._write, data + b"\n")
-            except (OSError, ValueError):
+            except OSError, ValueError:
                 raise failure("TOOL_UNAVAILABLE") from None
 
     async def request(self, method, params):
@@ -132,7 +132,7 @@ class StdioSession:
                                 "params": {"requestId": request_id, "reason": "cancelled"},
                             }
                         )
-                except (DomainError, TimeoutError):
+                except DomainError, TimeoutError:
                     self.process.kill()
             raise
         finally:
@@ -187,7 +187,13 @@ class McpClient:
         names = []
         for tool in response["result"]["tools"]:
             name = tool["name"]
-            expected = self.definitions["PdfInput" if name == "pdf.read" else "SearchInput"]
+            expected = self.definitions[
+                "ReadInput"
+                if name == "web.read"
+                else "PdfInput"
+                if name == "pdf.read"
+                else "SearchInput"
+            ]
             if name in names or tool["inputSchema"] != expected or tool["outputSchema"] != output:
                 raise failure()
             if name != "pdf.read" or self.env["AGENT_MODE"] == "live":
@@ -209,12 +215,12 @@ class McpClient:
             except asyncio.CancelledError:
                 await self.aclose()
                 raise
-            except (DomainError, OSError, ValueError):
+            except DomainError, OSError, ValueError:
                 await self.aclose()
                 raise failure("TOOLS_UNAVAILABLE") from None
             return self.names
 
-    async def call(self, name, arguments, trace):
+    async def _call(self, name, arguments, trace):
         params = {"name": name, "arguments": arguments, "_meta": {"kontur.local/trace": trace}}
         if not self.validators["Call"].is_valid(
             {"jsonrpc": "2.0", "method": "tools/call", "id": 0, "params": params}
@@ -231,10 +237,22 @@ class McpClient:
         try:
             if json.loads(result["content"][0]["text"]) != data:
                 raise failure()
-        except (ValueError, RecursionError):
+        except ValueError, RecursionError:
             raise failure() from None
         if result["isError"] != ("code" in data):
             raise failure()
         if result["isError"]:
             raise failure(data["code"])
+        return data
+
+    async def call(self, name, arguments, trace):
+        data = await self._call(name, arguments, trace)
+        if set(data) != {"sources"}:
+            raise failure()
         return data["sources"]
+
+    async def read_page(self, arguments, trace):
+        data = await self._call("web.read", arguments, trace)
+        if set(data) != {"page"}:
+            raise failure()
+        return data["page"]

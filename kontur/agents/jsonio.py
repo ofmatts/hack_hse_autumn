@@ -48,6 +48,12 @@ def fields(value: object, required: set[str], *, optional: set[str] = frozenset(
 def text(value: object, *, limit: int, path="/") -> str:
     if not isinstance(value, str) or not value.strip() or len(value) > limit:
         invalid(path)
+    try:
+        value.encode("utf-8")
+    except UnicodeError:
+        invalid(path)
+    if "\x00" in value:
+        invalid(path)
     return value.strip()
 
 

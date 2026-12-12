@@ -33,7 +33,7 @@ def validate_docs():
         for link in re.findall(r"\]\(([^)]+)\)", text):
             if link.startswith("https://"):
                 continue
-            check((doc.parent / link).is_file(), (doc.name, link))
+            check((doc.parent / link.split("#", 1)[0]).is_file(), (doc.name, link))
             count += 1
     tree = ast.parse(read("contracts/ports.py"))
     classes = {c.name for c in tree.body if isinstance(c, ast.ClassDef)}

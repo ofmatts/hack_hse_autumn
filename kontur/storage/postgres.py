@@ -21,6 +21,7 @@ from kontur.contracts.ports import (
     Run,
     Step,
 )
+from kontur.contracts.research import ResearchRequest
 
 
 async def one(db, sql, params=()):
@@ -32,6 +33,7 @@ async def one(db, sql, params=()):
 
 
 def revision(row) -> Revision:
+    metadata = row.get("research") or {}
     return Revision(
         str(row["plan_id"]),
         row["version"],
@@ -39,6 +41,9 @@ def revision(row) -> Revision:
         row["mode"],
         str(row["planning_trace_id"]),
         str(row["run_id"]) if row["run_id"] else None,
+        ResearchRequest(**metadata["request"]) if metadata else None,
+        metadata.get("target_report_chars"),
+        tuple(metadata.get("excluded_sources", ())),
     )
 
 
@@ -46,7 +51,7 @@ async def current(db, plan_id: str) -> Revision:
     row = await one(
         db,
         """
-        SELECT p.id AS plan_id, p.goal, p.mode, p.planning_trace_id,
+        SELECT p.id AS plan_id, p.goal, p.mode, p.planning_trace_id, p.research,
                v.version, v.nodes, r.id AS run_id
         FROM kontur.plans p
         JOIN kontur.revisions v ON (v.plan_id,v.version) = (p.id,p.current_version)
@@ -98,7 +103,7 @@ async def read_run(db, run_id: str) -> Run:
         db,
         """
         SELECT r.id AS run_id, r.plan_id, r.version, r.trace_id, r.status, r.peak_parallel,
-               r.result, r.error_code, p.goal, p.mode, p.planning_trace_id, v.nodes,
+               r.result, r.error_code, p.goal, p.mode, p.planning_trace_id, p.research, v.nodes,
                (SELECT jsonb_object_agg(node_id, to_jsonb(s) - 'run_id')
                 FROM kontur.steps s WHERE s.run_id = r.id) AS steps
         FROM kontur.runs r
@@ -194,14 +199,52 @@ class PostgresStore:
 
             yield check_lock
 
-    async def create(self, graph: Graph, mode: Mode, planning_trace_id: str) -> Revision:
-        plan = Revision(str(uuid4()), 1, graph, mode, planning_trace_id, None)
+    async def migrate(self):
+        from pathlib import Path
+
+        migrations = Path(__file__).with_name("migrations")
+        async with self.connection(autocommit=True) as db:
+            row = await one(db, "SELECT to_regclass('kontur.plans') AS existing")
+            if row["existing"] is None:
+                await db.execute((migrations / "001_init.sql").read_text(encoding="utf-8"))
+            await db.execute((migrations / "002_research.sql").read_text(encoding="utf-8"))
+
+    async def create(
+        self,
+        graph: Graph,
+        mode: Mode,
+        planning_trace_id: str,
+        *,
+        request=None,
+        target_report_chars=None,
+        excluded_sources=(),
+    ) -> Revision:
+        plan = Revision(
+            str(uuid4()),
+            1,
+            graph,
+            mode,
+            planning_trace_id,
+            None,
+            request,
+            target_report_chars,
+            excluded_sources,
+        )
+        metadata = (
+            {
+                "request": asdict(request),
+                "target_report_chars": target_report_chars,
+                "excluded_sources": list(excluded_sources),
+            }
+            if request
+            else None
+        )
         async with self.connection() as db:
             await db.execute(
                 """
-                INSERT INTO kontur.plans(id, goal, mode, planning_trace_id) VALUES (%s,%s,%s,%s)
+                INSERT INTO kontur.plans(id, goal, mode, planning_trace_id, research) VALUES (%s,%s,%s,%s,%s)
             """,
-                (plan.plan_id, graph.goal, mode, planning_trace_id),
+                (plan.plan_id, graph.goal, mode, planning_trace_id, Jsonb(metadata)),
             )
             await check_documents(db, plan.plan_id, graph)
             await insert_revision(db, plan)
@@ -217,7 +260,7 @@ class PostgresStore:
                 await one(db, "SELECT id FROM kontur.plans WHERE id=%s", (before,))
             rows = await db.execute(
                 """
-                SELECT p.id AS plan_id, p.goal, p.mode, p.planning_trace_id,
+                SELECT p.id AS plan_id, p.goal, p.mode, p.planning_trace_id, p.research,
                        v.version, v.nodes, r.id AS run_id
                 FROM kontur.plans p
                 JOIN kontur.revisions v ON (v.plan_id,v.version) = (p.id,p.current_version)
@@ -235,7 +278,7 @@ class PostgresStore:
             await one(db, "SELECT id FROM kontur.plans WHERE id=%s", (plan_id,))
             rows = await db.execute(
                 """
-                SELECT p.id AS plan_id, p.goal, p.mode, p.planning_trace_id,
+                SELECT p.id AS plan_id, p.goal, p.mode, p.planning_trace_id, p.research,
                        v.version, v.nodes, r.id AS run_id
                 FROM kontur.plans p JOIN kontur.revisions v ON v.plan_id = p.id
                 LEFT JOIN kontur.runs r ON (r.plan_id,r.version) = (p.id,v.version)
@@ -251,7 +294,7 @@ class PostgresStore:
             row = await one(
                 db,
                 """
-                SELECT p.id AS plan_id, p.goal, p.mode, p.planning_trace_id,
+                SELECT p.id AS plan_id, p.goal, p.mode, p.planning_trace_id, p.research,
                        v.version, v.nodes, r.id AS run_id
                 FROM kontur.plans p JOIN kontur.revisions v ON v.plan_id = p.id
                 LEFT JOIN kontur.runs r ON (r.plan_id,r.version) = (p.id,v.version)

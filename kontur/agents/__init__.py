@@ -38,24 +38,31 @@ def build_research_agents(
     limits: AgentLimits | None = None,
     timeout: float = 40,
     max_output_tokens: int = 16_384,
-    token_parameter: Literal["max_completion_tokens", "max_tokens"] = "max_completion_tokens",
+    token_parameter: Literal[
+        "max_completion_tokens", "max_tokens"
+    ] = "max_completion_tokens",
     json_mode: bool = True,
+    reasoning_effort: str | None = None,
 ) -> tuple[PlannerAgent, ResearchWorker]:
     """Return ResearchPlanner/ResearchWorker; client and gateway lifetimes belong to bootstrap."""
     limits = limits or AgentLimits()
     if mode == "demo":
         if model_adapter is not None:
             raise ValueError("Demo uses an explicit synthetic model")
-        adapter = FixtureModel()
+        adapter = FixtureModel(tracer=tracer)
         pages = pages if pages is not None else FixturePageReader()
     elif mode == "live":
         if pages is None:
-            raise DomainError("TOOLS_UNAVAILABLE", "Live research requires a full-page reader")
+            raise DomainError(
+                "TOOLS_UNAVAILABLE", "Live research requires a full-page reader"
+            )
         if model_adapter is not None:
             adapter = model_adapter
         else:
             if client is None or endpoint is None or model is None:
-                raise ValueError("Live mode requires a client, completion endpoint and model")
+                raise ValueError(
+                    "Live mode requires a client, completion endpoint and model"
+                )
             adapter = ChatClient(
                 client=client,
                 endpoint=endpoint,
@@ -67,12 +74,19 @@ def build_research_agents(
                 max_output_tokens=max_output_tokens,
                 token_parameter=token_parameter,
                 json_mode=json_mode,
+                reasoning_effort=reasoning_effort,
             )
     else:
         raise ValueError("mode must be live or demo")
     validator = OutputValidator(max_output_bytes=limits.max_output_bytes)
     return (
-        PlannerAgent(model=adapter, tools=tools, tracer=tracer, validator=validator, limits=limits),
+        PlannerAgent(
+            model=adapter,
+            tools=tools,
+            tracer=tracer,
+            validator=validator,
+            limits=limits,
+        ),
         ResearchWorker(
             model=adapter,
             tools=tools,

@@ -129,13 +129,13 @@ class OutputValidator:
         body = ["# " + _inline(_prose(data["title"], min(max_chars, 300)))]
         claims = []
         for section in array(data["sections"], minimum=1, maximum=64):
-            fields(section, {"heading", "paragraphs", "tables"})
+            fields(section, {"heading"}, optional={"paragraphs", "tables"})
             body.append("## " + _inline(_prose(section["heading"], min(max_chars, 300))))
-            for item in array(section["paragraphs"], maximum=1024):
+            for item in array(section.get("paragraphs", []), maximum=1024):
                 claim = self._claim(item, known, max_chars)
                 claims.append(claim)
                 body.append(f"{_inline(claim.text)} {_citations(claim.source_ids)}")
-            for table in array(section["tables"], maximum=32):
+            for table in array(section.get("tables", []), maximum=32):
                 fields(table, {"columns", "rows"})
                 columns = [
                     _prose(value, min(max_chars, 200))

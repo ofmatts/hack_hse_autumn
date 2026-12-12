@@ -731,16 +731,41 @@
         "operationId": "streamRun",
         "summary": "Уведомления для обновления снимка запуска",
         "parameters": [
-          {"name": "run_id", "in": "path", "required": true, "schema": {"type": "string", "format": "uuid"}},
-          {"name": "Last-Event-ID", "in": "header", "schema": {"type": "string", "pattern": "^[0-9]{1,19}$"}}
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,19}$"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "События SSE run. Клиент читает снимок и дочитывает события отдельно.",
-            "content": {"text/event-stream": {"schema": {"type": "string"}}}
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
-          "404": {"description": "Запуск не найден"},
-          "422": {"description": "Некорректный идентификатор или курсор"}
+          "404": {
+            "description": "Запуск не найден"
+          },
+          "422": {
+            "description": "Некорректный идентификатор или курсор"
+          }
         }
       }
     },
@@ -907,7 +932,38 @@
           "goal": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4000
+            "maxLength": 128000
+          },
+          "characteristics": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 16000
+          },
+          "system_prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 16000
+          },
+          "max_report_chars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 150000
+          },
+          "target_report_chars": {
+            "oneOf": [
+              {
+                "const": "auto"
+              },
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 150000
+              }
+            ]
           }
         },
         "required": [
@@ -968,7 +1024,16 @@
           "run_features": {
             "type": "array",
             "uniqueItems": true,
-            "items": {"type": "string", "enum": ["stream", "history", "stop", "retry", "questions"]}
+            "items": {
+              "type": "string",
+              "enum": [
+                "stream",
+                "history",
+                "stop",
+                "retry",
+                "questions"
+              ]
+            }
           },
           "tools": {
             "type": "array",
@@ -982,6 +1047,16 @@
             },
             "uniqueItems": true,
             "maxItems": 3
+          },
+          "max_prompt_chars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 128000
+          },
+          "max_report_chars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 150000
           }
         },
         "required": [
@@ -1005,7 +1080,7 @@
           "goal": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 4000
+            "maxLength": 128000
           },
           "status": {
             "type": "string",
@@ -1046,6 +1121,55 @@
                 "type": "null"
               }
             ]
+          },
+          "research": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string",
+                "maxLength": 128000
+              },
+              "characteristics": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 16000
+              },
+              "system_prompt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 16000
+              },
+              "max_report_chars": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 150000
+              },
+              "target_report_chars": {
+                "oneOf": [
+                  {
+                    "const": "auto"
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 150000
+                  }
+                ]
+              },
+              "excluded_sources": {
+                "type": "array",
+                "maxItems": 64,
+                "items": {
+                  "type": "string",
+                  "maxLength": 2048
+                }
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
@@ -1131,7 +1255,7 @@
           "output": {
             "type": "string",
             "minLength": 0,
-            "maxLength": 6000
+            "maxLength": 150000
           },
           "error_code": {
             "anyOf": [
@@ -1231,7 +1355,7 @@
               {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 6000
+                "maxLength": 150000
               },
               {
                 "type": "null"

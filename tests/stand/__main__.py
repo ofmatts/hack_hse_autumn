@@ -12,7 +12,7 @@ async def run(args):
         if args.serve:
             import uvicorn
 
-            config = uvicorn.Config(app, host="127.0.0.1", port=args.port, access_log=False)
+            config = uvicorn.Config(app, host=args.host, port=args.port, access_log=False)
             await uvicorn.Server(config).serve()
         else:
             await check(app)
@@ -22,6 +22,7 @@ def main():
     parser = argparse.ArgumentParser(description="Стенд оркестратора на примере из docs")
     parser.add_argument("--serve", action="store_true", help="Запустить HTTP API на 127.0.0.1:8000")
     parser.add_argument("--port", type=int, default=8000, help="Порт HTTP в режиме --serve")
+    parser.add_argument("--host", default="127.0.0.1", help="Адрес HTTP в режиме --serve")
     parser.add_argument("--postgres", action="store_true", help="Создать временную БД PostgreSQL")
     args = parser.parse_args()
     if args.postgres and not os.getenv("KONTUR_TEST_DATABASE_URL"):

@@ -28,12 +28,22 @@ class DatasetTests(unittest.TestCase):
         with self.assertRaises(dataset.DatasetError):
             dataset.verify_tasks_file(Path("/nonexistent/tasks.jsonl"))
 
-    def test_goal_prefers_prompt_and_falls_back_when_too_long(self):
-        rows = [task_row(1), task_row(2, prompt="я" * 4001)]
+    def test_goal_preserves_full_prompt_and_whitespace(self):
+        prompt = "  " + "я" * 5000 + "\nDo not use the forbidden article.\n"
+        rows = [task_row(1), task_row(2, prompt=prompt)]
         with tempfile.TemporaryDirectory() as tmp:
             short, long = dataset.load_tasks(write_tasks(tmp, rows), verify=False)
         self.assertEqual(dataset.build_goal(short), ("промпт", False))
-        self.assertEqual(dataset.build_goal(long), ("задача 2", True))
+        self.assertEqual(dataset.build_goal(long), (prompt, False))
+
+    def test_oversized_goal_is_rejected_without_truncating(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = dataset.load_tasks(
+                write_tasks(tmp, [task_row(1, prompt="x" * (dataset.GOAL_MAX_CHARS + 1))]),
+                verify=False,
+            )[0]
+        with self.assertRaises(dataset.DatasetError):
+            dataset.build_goal(task)
 
     def test_selection_filters_and_excludes_leaderboard_tasks(self):
         rows = [task_row(1), task_row(2, language="zh"), task_row(112), task_row(114)]
@@ -56,6 +66,8 @@ class DatasetTests(unittest.TestCase):
         tasks = dataset.load_tasks(Path(os.environ["KONTUR_DRB2_TASKS"]))
         self.assertEqual(len(tasks), 132)
         self.assertEqual({t.language for t in tasks}, {"en", "zh"})
+        for task in tasks:
+            self.assertEqual(dataset.build_goal(task), (task.prompt, False))
 
 
 if __name__ == "__main__":

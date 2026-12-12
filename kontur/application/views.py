@@ -13,6 +13,17 @@ def plan_view(plan: Revision, check: Check) -> dict:
         "planning_trace_id": plan.planning_trace_id,
         "parallel_research": check.parallel_research,
         **asdict(plan.graph),
+        **(
+            {
+                "research": {
+                    **asdict(plan.request),
+                    "target_report_chars": plan.target_report_chars,
+                    "excluded_sources": list(plan.excluded_sources),
+                }
+            }
+            if plan.request
+            else {}
+        ),
     }
 
 

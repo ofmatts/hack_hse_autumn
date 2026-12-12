@@ -65,7 +65,7 @@ def create_app(plans: PlanService, runs: RunService, max_parallel: int) -> FastA
     store = plans.store
 
     async def payload(request: Request, schema: str) -> dict:
-        raw = await body(request, "application/json", 128 * 1024)
+        raw = await body(request, "application/json", 1024 * 1024)
         try:
             data = json.loads(
                 raw.decode("utf-8"),
@@ -96,6 +96,8 @@ def create_app(plans: PlanService, runs: RunService, max_parallel: int) -> FastA
             "max_parallel": max_parallel,
             "tools": await plans.tools.available(),
             "run_features": ["stream", "history"],
+            **({"max_prompt_chars": 128_000, "max_report_chars": plans.max_report_chars}
+               if plans.research else {}),
         }
 
     def page_params(request: Request):
@@ -145,7 +147,7 @@ def create_app(plans: PlanService, runs: RunService, max_parallel: int) -> FastA
     @app.post("/api/plans", status_code=201)
     async def create(request: Request):
         data = await payload(request, "Goal")
-        return view(await plans.create(data["goal"]))
+        return view(await plans.create(**data))
 
     @app.get("/api/plans/{plan_id}")
     async def current(plan_id: str):

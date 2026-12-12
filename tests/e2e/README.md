@@ -35,8 +35,46 @@ npm --prefix tests/e2e test
 
 ## Сквозной прогон с FastAPI
 
-Установите Python-зависимости из корня проекта через `uv sync --locked`. Команда запускает FastAPI на порту 4174, браузер работает с API стенда напрямую.
+Установите Python-зависимости из корня проекта через `uv sync --locked`. Команда запускает FastAPI на порту 4174, браузер работает с API стенда напрямую. Используются настоящий Scheduler и отдельный MCP-процесс с фикстурами; Planner и Worker тестовые. Внешние модели и поиск не вызываются.
 
-```console
-KONTUR_HTTP_STAND=1 npm --prefix tests/e2e test
+В PowerShell:
+
+```powershell
+$env:KONTUR_HTTP_STAND = '1'
+npm --prefix tests/e2e test
 ```
+
+В Bash / Zsh: `KONTUR_HTTP_STAND=1 npm --prefix tests/e2e test`.
+
+Проверяются редактирование и исполнение расширенного графа, отказ инструмента,
+конфликт двух вкладок, потерянные ответы PUT и утверждения, повторное утверждение,
+восстановление по URL, история и ревизии без локального кэша, а также резервный
+опрос при разрыве SSE. Остановка и повтор скрыты, поскольку текущий API их не объявляет.
+
+Для того же прогона с PostgreSQL запустите БД через Compose и задайте DSN
+с правом `CREATEDB`. Стенд создаёт отдельную временную БД и удаляет её при штатном выходе:
+
+```powershell
+$env:KONTUR_HTTP_STAND = '1'
+$env:KONTUR_POSTGRES = '1'
+$env:KONTUR_TEST_DATABASE_URL = 'postgresql://kontur:kontur@127.0.0.1:5432/postgres'
+npm --prefix tests/e2e test
+```
+
+Можно проверить уже запущенный стенд (в том числе в контейнере), не поднимая
+второй сервер. Сценарии ожидают фикстуры велопроката из `tests.stand`, поэтому
+адрес должен указывать на этот стенд:
+
+```powershell
+# В первом окне, из корня репозитория:
+uv run --locked python -m tests.stand --serve --port 4174
+
+# Во втором окне:
+$env:KONTUR_HTTP_STAND = '1'
+$env:KONTUR_BASE_URL = 'http://127.0.0.1:4174'
+npm --prefix tests/e2e test
+```
+
+Для контейнера стенд поддерживает `--host 0.0.0.0`; по умолчанию слушает только
+`127.0.0.1`. Для возврата к контрактным тестам удалите переменные
+`KONTUR_HTTP_STAND`, `KONTUR_POSTGRES` и `KONTUR_BASE_URL` из окружения.

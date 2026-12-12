@@ -5,7 +5,10 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
+
+if TYPE_CHECKING:
+    from .research import ResearchRequest
 
 Mode = Literal["live", "demo"]
 RunState = Literal["QUEUED", "RUNNING", "SUCCEEDED", "FAILED"]
@@ -65,6 +68,9 @@ class Revision:
     mode: Mode
     planning_trace_id: str
     run_id: str | None
+    request: ResearchRequest | None = None
+    target_report_chars: int | None = None
+    excluded_sources: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,10 +199,21 @@ class Engine(Protocol):
 class Store(Protocol):
     async def attach(self, plan_id: str, content: bytes) -> Document: ...
     async def document(self, plan_id: str, document_id: str) -> tuple[Document, bytes]: ...
-    async def create(self, graph: Graph, mode: Mode, planning_trace_id: str) -> Revision: ...
+    async def create(
+        self,
+        graph: Graph,
+        mode: Mode,
+        planning_trace_id: str,
+        *,
+        request: ResearchRequest | None = None,
+        target_report_chars: int | None = None,
+        excluded_sources: tuple[str, ...] = (),
+    ) -> Revision: ...
     async def current(self, plan_id: str) -> Revision: ...
     async def list_plans(self, before: str | None, limit: int) -> list[Revision]: ...
-    async def list_revisions(self, plan_id: str, before: int | None, limit: int) -> list[Revision]: ...
+    async def list_revisions(
+        self, plan_id: str, before: int | None, limit: int
+    ) -> list[Revision]: ...
     async def get_revision(self, plan_id: str, version: int) -> Revision: ...
     async def revise(self, plan_id: str, expected: int, graph: Graph) -> Revision: ...
     async def approve(self, plan_id: str, expected: int, actor: str, trace_id: str) -> Run: ...

@@ -62,13 +62,49 @@ def check_status(response: httpx.Response) -> None:
 
 
 async def web_search(
-    client: httpx.AsyncClient, endpoint: str, api_key: str, query: str
+    client: httpx.AsyncClient,
+    endpoint: str,
+    api_key: str,
+    query: str,
+    *,
+    backend: str = "provider",
+    remember=None,
+    deadline: float | None = None,
 ) -> list[Source]:
-    response = await client.post(
-        endpoint,
-        headers={"Authorization": f"Bearer {api_key}"},
-        json={"query": query, "max_results": 3, "search_depth": "advanced"},
-    )
+    if backend == "deepseek":
+        if len(query) > 128:
+            # Use a node failure understood by the orchestrator, not INVALID_INPUT
+            # (which is reserved for invalid plans and aborts execution).
+            raise ToolError("TOOL_UNAVAILABLE")
+        payload = {"query": query, "count": 3, "need_content": True}
+    else:
+        payload = {"query": query, "max_results": 3, "search_depth": "advanced"}
+    for attempt in range(2):
+        remaining = deadline - asyncio.get_running_loop().time() if deadline else 18
+        if remaining <= 0:
+            raise ToolError("TOOL_TIMEOUT")
+        try:
+            response = await client.post(
+                endpoint,
+                headers={"Authorization": f"Bearer {api_key}"},
+                json=payload,
+                timeout=min(8, remaining),
+            )
+        except httpx.TransportError:
+            if attempt:
+                raise ToolError("TOOL_UNAVAILABLE") from None
+            await asyncio.sleep(min(0.5, remaining))
+            continue
+        if response.status_code not in {429, 500, 502, 503, 504} or attempt:
+            break
+        try:
+            delay = max(0.5, float(response.headers.get("retry-after", "0.5")))
+        except ValueError:
+            delay = 0.5
+        remaining = deadline - asyncio.get_running_loop().time() if deadline else 18
+        if delay >= remaining:
+            check_status(response)
+        await asyncio.sleep(delay)
     check_status(response)
     try:
         results = response.json()["results"]
@@ -82,6 +118,8 @@ async def web_search(
         if not isinstance(item, dict):
             continue
         title, url, text = (item.get(key) for key in ("title", "url", "content"))
+        if backend == "deepseek" and not text:
+            text = item.get("summary") or item.get("snippet")
         if not all(isinstance(value, str) for value in (title, url, text)):
             continue
         locator = public_url(url)
@@ -89,6 +127,10 @@ async def web_search(
             continue
         if source := make_source("web.search", locator, locator, title, text):
             sources[locator] = source
+            # Only the actual extracted content is eligible for full-page reading.
+            content = item.get("content")
+            if backend == "deepseek" and remember is not None and isinstance(content, str) and content.strip():
+                remember(source, content)
     return list(sources.values())
 
 

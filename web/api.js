@@ -30,7 +30,7 @@ const runPath = id => `/runs/${encodeURIComponent(id)}`;
 
 const serverApi = {
   config: () => request("/config"),
-  create: goal => request("/plans", { method: "POST", json: { goal }, timeout: 55000 }),
+  create: (goal, options = {}) => request("/plans", { method: "POST", json: { goal, ...options }, timeout: 55000 }),
   plan: id => request(planPath(id)),
   plans: before => request(before ? `/plans?before=${encodeURIComponent(before)}` : "/plans"),
   revisions: (id, before) => request(`${planPath(id)}/revisions${before ? `?before=${before}` : ""}`),

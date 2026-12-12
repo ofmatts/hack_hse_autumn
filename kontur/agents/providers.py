@@ -14,6 +14,10 @@ from .prompts import PROMPTS
 from .settings import AgentLimits
 
 
+class _TransientProviderError(DomainError):
+    pass
+
+
 class ChatClient:
     def __init__(
         self,
@@ -28,6 +32,7 @@ class ChatClient:
         max_output_tokens: int = 16_384,
         token_parameter: str = "max_completion_tokens",
         json_mode: bool = True,
+        reasoning_effort: str | None = None,
     ):
         parsed = urlsplit(endpoint)
         if (
@@ -37,7 +42,8 @@ class ChatClient:
             or parsed.fragment
             or parsed.scheme not in ("http", "https")
             or (
-                parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1")
+                parsed.scheme == "http"
+                and parsed.hostname not in ("localhost", "127.0.0.1", "::1")
             )
         ):
             raise ValueError(
@@ -56,17 +62,40 @@ class ChatClient:
         self.limits = limits or AgentLimits()
         self.timeout, self.max_output_tokens = timeout, max_output_tokens
         self.token_parameter, self.json_mode = token_parameter, json_mode
+        self.reasoning_effort = reasoning_effort
 
     async def complete(self, template: str, payload: dict, ctx: Context) -> str:
+        try:
+            async with asyncio.timeout(self.timeout):
+                for attempt in range(2):
+                    try:
+                        return await self._complete_once(template, payload, ctx)
+                    except _TransientProviderError as error:
+                        if attempt:
+                            raise
+                        await self.tracer.event(
+                            ctx, "model.retry", error_code=error.code
+                        )
+                        await asyncio.sleep(0.25)
+        except TimeoutError:
+            raise DomainError(
+                "PROVIDER_ERROR", "Model request exceeded its time budget"
+            ) from None
+
+    async def _complete_once(self, template: str, payload: dict, ctx: Context) -> str:
         if template not in PROMPTS:
             raise ValueError("Unknown versioned template")
         try:
             serialized = json.dumps(payload, ensure_ascii=False, allow_nan=False)
         except TypeError, ValueError, UnicodeError:
-            raise DomainError("INVALID_INPUT", "Model payload is not valid JSON") from None
+            raise DomainError(
+                "INVALID_INPUT", "Model payload is not valid JSON"
+            ) from None
         input_chars = len(PROMPTS[template]) + len(serialized)
         if input_chars > self.limits.max_input_chars:
-            raise DomainError("CONTEXT_LIMIT", "Model input exceeds the character budget")
+            raise DomainError(
+                "CONTEXT_LIMIT", "Model input exceeds the character budget"
+            )
         request = {
             "model": self.model,
             "stream": False,
@@ -78,11 +107,17 @@ class ChatClient:
         }
         if self.json_mode:
             request["response_format"] = {"type": "json_object"}
+        if self.reasoning_effort is not None:
+            request["reasoning_effort"] = self.reasoning_effort
         headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
         async with self.tracer.span("model", ctx) as child:
             # Tracer owns the paired started/finished events; these carry statistics.
             await self.tracer.event(
-                child, "model.request", model=self.model, template=template, input_chars=input_chars
+                child,
+                "model.request",
+                model=self.model,
+                template=template,
+                input_chars=input_chars,
             )
             try:
                 async with asyncio.timeout(self.timeout):
@@ -96,9 +131,16 @@ class ChatClient:
                     ) as response:
                         if response.status_code != 200:
                             await self.tracer.event(
-                                child, "model.response", http_status=response.status_code
+                                child,
+                                "model.response",
+                                http_status=response.status_code,
                             )
-                            raise DomainError(
+                            error_type = (
+                                _TransientProviderError
+                                if response.status_code in {429, 500, 502, 503, 504}
+                                else DomainError
+                            )
+                            raise error_type(
                                 "PROVIDER_ERROR", "Model provider rejected the request"
                             )
                         body = bytearray()
@@ -106,12 +148,17 @@ class ChatClient:
                             body.extend(chunk)
                             if len(body) > self.limits.max_output_bytes:
                                 raise DomainError(
-                                    "OUTPUT_LIMIT", "Provider response exceeds the byte limit"
+                                    "OUTPUT_LIMIT",
+                                    "Provider response exceeds the byte limit",
                                 )
             except httpx.HTTPError, TimeoutError:
-                raise DomainError("PROVIDER_ERROR", "Model request did not complete") from None
+                raise _TransientProviderError(
+                    "PROVIDER_ERROR", "Model request did not complete"
+                ) from None
             try:
-                data = load_object(body.decode("utf-8"), max_bytes=self.limits.max_output_bytes)
+                data = load_object(
+                    body.decode("utf-8"), max_bytes=self.limits.max_output_bytes
+                )
                 choice = data["choices"][0]
                 message = choice["message"]
                 content = message["content"]
@@ -126,11 +173,15 @@ class ChatClient:
                 ):
                     raise ValueError
             except ValueError, KeyError, TypeError, IndexError, UnicodeError:
-                raise DomainError("PROVIDER_ERROR", "Invalid completion response") from None
+                raise DomainError(
+                    "PROVIDER_ERROR", "Invalid completion response"
+                ) from None
             except DomainError as error:
                 if error.code == "OUTPUT_LIMIT":
                     raise
-                raise DomainError("PROVIDER_ERROR", "Invalid completion envelope") from None
+                raise DomainError(
+                    "PROVIDER_ERROR", "Invalid completion envelope"
+                ) from None
             statistics = {"output_chars": len(content), "http_status": 200}
             usage = data.get("usage")
             if isinstance(usage, dict):

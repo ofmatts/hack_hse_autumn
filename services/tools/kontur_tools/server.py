@@ -63,7 +63,6 @@ def create_server(adapters: dict[str, Adapter]) -> Server:
     tool_version = version("kontur-tools")
     server = Server("kontur-tools", version=tool_version)
     call_validator = validator("Call")
-    sources_validator = validator("Success")
     output_schema = expand_refs(DEFINITIONS["Output"])
 
     @server.list_tools()
@@ -74,7 +73,11 @@ def create_server(adapters: dict[str, Adapter]) -> Server:
                 description=DESCRIPTIONS[name],
                 outputSchema=output_schema,
                 inputSchema=DEFINITIONS[
-                    "PdfInput" if name == "pdf.read" else "SearchInput"
+                    "ReadInput"
+                    if name == "web.read"
+                    else "PdfInput"
+                    if name == "pdf.read"
+                    else "SearchInput"
                 ],
             )
             for name in adapters
@@ -86,9 +89,7 @@ def create_server(adapters: dict[str, Adapter]) -> Server:
         adapter = adapters.get(request.params.name)
         if adapter is None or not call_validator.is_valid(message):
             raise McpError(
-                types.ErrorData(
-                    code=types.INVALID_PARAMS, message="Invalid tool or arguments"
-                )
+                types.ErrorData(code=types.INVALID_PARAMS, message="Invalid tool or arguments")
             )
 
         params = message["params"]
@@ -99,15 +100,17 @@ def create_server(adapters: dict[str, Adapter]) -> Server:
         log("tool.started", **fields)
         code = None
         try:
-            sources = await adapter(params["arguments"], started + 18)
-            if not sources:
+            value = await adapter(params["arguments"], started + 18)
+            body = {"page": value} if params["name"] == "web.read" else {"sources": value}
+            if not value:
                 raise ToolError("NO_EVIDENCE")
-            body = {"sources": sources}
-            if not sources_validator.is_valid(body):
+            if not validator("PageSuccess" if params["name"] == "web.read" else "Success").is_valid(
+                body
+            ):
                 raise ToolError("TOOL_BAD_RESPONSE")
         except ToolError as error:
             code = str(error)
-        except (TimeoutError, httpx.TimeoutException):
+        except TimeoutError, httpx.TimeoutException:
             code = "TOOL_TIMEOUT"
         except asyncio.CancelledError:
             log(
@@ -123,18 +126,18 @@ def create_server(adapters: dict[str, Adapter]) -> Server:
 
         fields["duration_ms"] = round((loop.time() - started) * 1000)
         if code is None:
-            log("tool.finished", **fields, source_count=len(sources))
+            log(
+                "tool.finished",
+                **fields,
+                source_count=1 if "page" in body else len(body["sources"]),
+            )
         else:
             log("tool.failed", **fields, code=code)
             body = {"code": code}
         result = types.CallToolResult(
             isError=code is not None,
             structuredContent=body,
-            content=[
-                types.TextContent(
-                    type="text", text=json.dumps(body, ensure_ascii=False)
-                )
-            ],
+            content=[types.TextContent(type="text", text=json.dumps(body, ensure_ascii=False))],
         )
         return types.ServerResult(result)
 
@@ -144,9 +147,7 @@ def create_server(adapters: dict[str, Adapter]) -> Server:
 
 
 async def serve(server: Server) -> None:
-    options = server.create_initialization_options(
-        NotificationOptions(tools_changed=False)
-    )
+    options = server.create_initialization_options(NotificationOptions(tools_changed=False))
     options.capabilities.experimental = None
     async with stdio_server(stdin=anyio.wrap_file(BoundedStdin())) as (
         incoming,

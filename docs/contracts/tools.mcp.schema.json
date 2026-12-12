@@ -267,6 +267,9 @@
         },
         {
           "$ref": "#/$defs/Failure"
+        },
+        {
+          "$ref": "#/$defs/PageSuccess"
         }
       ]
     },
@@ -277,7 +280,8 @@
           "enum": [
             "web.search",
             "arxiv.search",
-            "pdf.read"
+            "pdf.read",
+            "web.read"
           ]
         },
         "description": {
@@ -488,7 +492,7 @@
               "items": {
                 "$ref": "#/$defs/Tool"
               },
-              "maxItems": 3
+              "maxItems": 4
             }
           },
           "required": [
@@ -566,6 +570,26 @@
                 },
                 "arguments": {
                   "$ref": "#/$defs/PdfInput"
+                },
+                "_meta": {
+                  "$ref": "#/$defs/Meta"
+                }
+              },
+              "required": [
+                "name",
+                "arguments",
+                "_meta"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "const": "web.read"
+                },
+                "arguments": {
+                  "$ref": "#/$defs/ReadInput"
                 },
                 "_meta": {
                   "$ref": "#/$defs/Meta"
@@ -709,6 +733,110 @@
         "jsonrpc",
         "method",
         "params"
+      ],
+      "additionalProperties": false
+    },
+    "ReadInput": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^S-[a-f0-9]{16}$"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 180
+            },
+            "url": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uri",
+                  "pattern": "^https?://",
+                  "maxLength": 2048
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "excerpt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1200
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "web.search",
+                "arxiv.search",
+                "pdf.read"
+              ]
+            },
+            "locator": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "url",
+            "excerpt",
+            "kind",
+            "locator"
+          ],
+          "additionalProperties": false
+        },
+        "excluded_sources": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          }
+        }
+      },
+      "required": [
+        "source",
+        "excluded_sources"
+      ],
+      "additionalProperties": false
+    },
+    "PageSuccess": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "$ref": "#/$defs/Source"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200000
+            },
+            "complete": {
+              "const": true
+            }
+          },
+          "required": [
+            "source",
+            "text",
+            "complete"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "page"
       ],
       "additionalProperties": false
     }

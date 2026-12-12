@@ -60,8 +60,10 @@ function showRun(plan, run, focus = false) {
 function refreshGoal() {
   const length = countChars(goal.value);
   const trimmed = countChars(goal.value.trim());
-  byId("goal-counter").textContent = `${length} / 4000`;
-  byId("create-plan").disabled = !config || creating || !trimmed || length > 4000;
+  const maximum = config?.max_prompt_chars ?? 4000;
+  byId("goal-counter").textContent = `${length} / ${maximum}`;
+  byId("create-plan").disabled = !config || creating || !trimmed || length > maximum;
+  byId("research-options").hidden = !config?.max_report_chars;
   goal.disabled = creating;
   byId("example-goal").disabled = creating;
   byId("mode-note").textContent = creating ? "Планировщик составляет граф…" :
@@ -83,6 +85,10 @@ async function loadConfig() {
   byId("available-tools").textContent = config ? (config.tools?.join(" · ") || "Каталог пуст") : "";
   byId("available-tools").hidden = !config;
   refreshGoal();
+  if (config?.max_report_chars) {
+    byId("research-maximum").max = config.max_report_chars;
+    byId("research-maximum").value = config.max_report_chars;
+  }
 }
 
 async function retryConfig() {
@@ -157,7 +163,13 @@ byId("goal-form").addEventListener("submit", async event => {
   refreshGoal();
   appError(null);
   try {
-    showPlan(await api.create(goal.value.trim()), true);
+    const options = config.max_report_chars ? {
+      characteristics: byId("research-characteristics").value || null,
+      system_prompt: byId("research-system-prompt").value || null,
+      max_report_chars: Number(byId("research-maximum").value),
+      target_report_chars: byId("research-target").value ? Number(byId("research-target").value) : "auto",
+    } : {};
+    showPlan(await api.create(goal.value, options), true);
   } catch (error) {
     const message = describeError(error);
     const unknown = !error.status || error.status >= 500;

@@ -74,6 +74,21 @@
           <a id="open-demo" href="?demo=1">Открыть автономную демонстрацию</a>
           <button id="create-plan" class="button primary" type="submit" disabled>Составить план <span aria-hidden="true">→</span></button>
         </div>
+        <details id="research-options" hidden>
+          <summary>Параметры исследования</summary>
+          <label class="field">Характеристики и критерии
+            <textarea id="research-characteristics" rows="3" maxlength="16000"></textarea>
+          </label>
+          <label class="field">Дополнительные инструкции
+            <textarea id="research-system-prompt" rows="3" maxlength="16000"></textarea>
+          </label>
+          <label class="field">Максимальный объём отчёта, символов
+            <input id="research-maximum" type="number" min="1" max="150000" value="50000">
+          </label>
+          <label class="field">Целевой объём, символов; пустое поле — автоматически
+            <input id="research-target" type="number" min="1" max="150000">
+          </label>
+        </details>
       </form>
     </section>
 
