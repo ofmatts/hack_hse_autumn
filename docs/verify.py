@@ -182,6 +182,9 @@ def validate_api():
 def validate_fixtures():
     model = load("contracts/model.schema.json")
     Draft202012Validator.check_schema(model)
+    research = load("contracts/research-model.schema.json")
+    Draft202012Validator.check_schema(research)
+    check(research["$defs"]["ToolCall"] == model["$defs"]["ToolCall"], "v2 shared calls")
     cases = [json.loads(row) for row in read("examples/model-cases.jsonl").splitlines()]
     check([case["id"] for case in cases] == [f"E{i:02}" for i in range(1, 13)], "case IDs")
     for case in cases:

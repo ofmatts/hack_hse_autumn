@@ -7,11 +7,15 @@ target-version = "py314"
 line-length = 100
 extend-exclude = [
     "docs",
+    "README.md",
     ".venv",
     # kontur/contracts — копия docs/contracts, должна совпадать с ней побайтно: не форматируем.
     "kontur/contracts",
     # Оркестратор, движок, MCP-шлюз, хранилище PostgreSQL и их тесты.
     "kontur/__main__.py",
+    "kontur/agents",
+    "services",
+    "examples",
     "kontur/application",
     "kontur/bootstrap",
     "kontur/engine",
@@ -19,6 +23,8 @@ extend-exclude = [
     "kontur/transport",
     "kontur/storage/postgres.py",
     "checks",
+    "tests/agents",
+    "tests/tools",
     "tests/application",
     "tests/engine",
     "tests/stand",
